@@ -4,7 +4,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 
 /** 协调比赛期间的飞轮预热、吸取和一次定时放球动作。 */
 final class ShotSequence {
-    private enum Phase { IDLE, PREPARING, REVERSING, WAITING_READY, GATE_OPEN }
+    private enum Phase { IDLE, PREPARING, REVERSING, WAITING_READY, OPENING_GATE, FEEDING, CLOSING_GATE }
 
     private static final long NANOS_PER_MILLISECOND = 1_000_000L;
 
@@ -17,7 +17,6 @@ final class ShotSequence {
     private boolean started;
     private boolean gateFault;
     private boolean intakeOwned;
-    private boolean intakeNeedsRelease;
     private String status = "未启动";
 
     ShotSequence(Intake intake, Gate gate, Flywheel flywheel) {
@@ -35,22 +34,14 @@ final class ShotSequence {
             failGate("Gate 启动挡球失败，请重新初始化");
             return;
         }
-        if (!gateFault) {
-            flywheel.setTargetRpm(preheatRpm());
-            status = "待机";
-        }
+        enter(Phase.CLOSING_GATE, "等待 Gate 关到挡球位");
+        flywheel.setTargetRpm(preheatRpm());
     }
 
     void update(boolean shootPressedEdge, boolean intakeHeld) {
         if (!started) {
             return;
         }
-        if (!intakeHeld) {
-            intakeNeedsRelease = false;
-        } else if (phase != Phase.IDLE) {
-            intakeNeedsRelease = true;
-        }
-
         if (gateFault) {
             flywheel.stop();
             stopOwnedIntake();
@@ -58,16 +49,19 @@ final class ShotSequence {
             return;
         }
 
+        if (phase == Phase.CLOSING_GATE) {
+            waitForGateClose();
+        }
         if (phase == Phase.IDLE && shootPressedEdge) {
-            beginShot(intakeHeld);
+            beginShot();
         }
 
-        boolean shooting = phase != Phase.IDLE;
+        boolean shooting = phase != Phase.IDLE && phase != Phase.CLOSING_GATE;
         flywheel.setTargetRpm(shooting ? Config.FLYWHEEL_MATCH_RPM : preheatRpm());
         flywheel.update();
 
         if (!shooting) {
-            updateManualIntake(intakeHeld);
+            updateManualIntake(phase == Phase.IDLE && intakeHeld);
         } else if (!flywheel.isRunningAtTarget(Config.FLYWHEEL_MATCH_RPM)) {
             flywheel.stop();
             finishShot("飞轮无法维持发射指令，本次取消");
@@ -78,13 +72,13 @@ final class ShotSequence {
 
     void stop() {
         if (started) {
-            // 只有已经启动过的比赛流程才会在结束时下发挡球位。
+            // 先停送料，再关 Gate。调试入口没有启动比赛流程时不写 Gate。
+            stopOwnedIntake();
             if (!gate.block()) {
                 failGate("Gate 停止时挡球失败，请重新初始化");
             } else if (!gateFault) {
                 status = "已结束";
             }
-            stopOwnedIntake();
             started = false;
             phase = Phase.IDLE;
         }
@@ -94,21 +88,22 @@ final class ShotSequence {
     void addTelemetry(Telemetry telemetry) {
         telemetry.addData("发射阶段", phase);
         telemetry.addData("发射状态", status);
-        telemetry.addData("发射启用 / 吸取待松键", "%s / %s",
-                Config.SHOOTING_ENABLED, intakeNeedsRelease);
+        telemetry.addData("发射启用", Config.SHOOTING_ENABLED);
+        telemetry.addData("开门等待 / 送料 / 关门等待 (ms)", "%d / %d / %d",
+                Config.GATE_OPEN_DELAY_MS, Config.SHOT_FEED_MS, Config.GATE_CLOSE_DELAY_MS);
     }
 
-    private void beginShot(boolean intakeHeld) {
+    private void beginShot() {
         if (!Config.SHOOTING_ENABLED) {
             status = "发射尚未启用";
             return;
         }
-        if (!validShotConfiguration() || !gate.canRelease() || !intake.isAvailable()) {
+        if (!validShotConfiguration() || !gate.isBlockingCommanded() || !gate.canRelease()
+                || !intake.isAvailable()) {
             status = "请校准发射参数、吸取和 Gate";
             return;
         }
 
-        intakeNeedsRelease = intakeHeld;
         if (!intake.stop()) {
             finishShot("未能确认停吸取，本次取消");
             return;
@@ -119,7 +114,7 @@ final class ShotSequence {
     }
 
     private void updateManualIntake(boolean intakeHeld) {
-        if (!intakeHeld || intakeNeedsRelease || !validPower(Config.INTAKE_POWER)) {
+        if (!intakeHeld || !gate.isBlockingCommanded() || !validPower(Config.INTAKE_POWER)) {
             stopOwnedIntake();
             return;
         }
@@ -161,11 +156,22 @@ final class ShotSequence {
             case WAITING_READY:
                 openWhenReady();
                 break;
-            case GATE_OPEN:
-                if (phaseElapsed(Config.GATE_OPEN_MS)) {
-                    finishShot("放球窗口结束，已请求挡球");
+            case OPENING_GATE:
+                if (phaseElapsed(Config.GATE_OPEN_DELAY_MS)) {
+                    intakeOwned = true;
+                    if (intake.setPower(feedPower())) {
+                        enter(Phase.FEEDING, "Gate 开门等待结束，正转送料");
+                    } else {
+                        finishShot("送料启动失败，本次取消");
+                    }
                 }
                 break;
+            case FEEDING:
+                if (phaseElapsed(Config.SHOT_FEED_MS)) {
+                    finishShot("送料结束，等待 Gate 关门");
+                }
+                break;
+            case CLOSING_GATE:
             case IDLE:
                 break;
         }
@@ -176,7 +182,7 @@ final class ShotSequence {
             finishShot("等待飞轮到速超时，本次取消");
         } else if (flywheel.isReadyFor(Config.FLYWHEEL_MATCH_RPM)) {
             if (gate.open()) {
-                enter(Phase.GATE_OPEN, "放球窗口进行中");
+                enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
             } else {
                 // 放球指令失败后，立即尝试恢复挡球并锁定比赛机构。
                 gate.block();
@@ -187,11 +193,21 @@ final class ShotSequence {
 
     private void finishShot(String message) {
         stopOwnedIntake();
-        phase = Phase.IDLE;
-        if (gate.block()) {
-            status = message;
-        } else {
+        boolean alreadyBlocking = gate.isBlockingCommanded();
+        if (!gate.block()) {
             failGate("Gate 恢复挡球失败，请重新初始化");
+        } else if (alreadyBlocking) {
+            enter(Phase.IDLE, message);
+        } else {
+            enter(Phase.CLOSING_GATE, message);
+        }
+    }
+
+    private void waitForGateClose() {
+        if (!validDuration(Config.GATE_CLOSE_DELAY_MS)) {
+            status = "请标定 Gate 关门等待时间";
+        } else if (phaseElapsed(Config.GATE_CLOSE_DELAY_MS)) {
+            enter(Phase.IDLE, "已等待 Gate 关门，可收球");
         }
     }
 
@@ -234,9 +250,15 @@ final class ShotSequence {
         return Double.isFinite(Config.FLYWHEEL_MATCH_RPM) && Config.FLYWHEEL_MATCH_RPM > 0
                 && Double.isFinite(Config.FLYWHEEL_READY_TOLERANCE_RPM)
                 && Config.FLYWHEEL_READY_TOLERANCE_RPM > 0 && Config.FLYWHEEL_READY_DWELL_MS > 0
-                && validDuration(Config.SHOT_READY_TIMEOUT_MS) && validDuration(Config.GATE_OPEN_MS)
+                && validDuration(Config.SHOT_READY_TIMEOUT_MS)
+                && validDuration(Config.GATE_OPEN_DELAY_MS) && validDuration(Config.SHOT_FEED_MS)
+                && validPower(feedPower())
                 && (Config.INTAKE_REVERSE_MS == 0
                 || (validDuration(Config.INTAKE_REVERSE_MS) && validPower(Config.INTAKE_REVERSE_POWER)));
+    }
+
+    private static double feedPower() {
+        return Double.isNaN(Config.SHOT_FEED_POWER) ? Config.INTAKE_POWER : Config.SHOT_FEED_POWER;
     }
 
     private static boolean validPower(double power) {

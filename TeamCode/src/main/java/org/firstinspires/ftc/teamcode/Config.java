@@ -72,7 +72,12 @@ public final class Config {
 
     // 【待校准】在实车完成各项单机构验证后才启用发射。时长 0 表示待填写。
     static final boolean SHOOTING_ENABLED = false;
-    static final long GATE_OPEN_MS = 0;
+    // 【待校准】开门和关门行程的实测时间，以及电机开始送料后的放球时间，单位毫秒。
+    static final long GATE_OPEN_DELAY_MS = 0;
+    static final long SHOT_FEED_MS = 0;
+    static final long GATE_CLOSE_DELAY_MS = 0;
+    // 【待校准】送料正转功率；留空时使用普通吸取功率。
+    static final double SHOT_FEED_POWER = Double.NaN;
     static final long SHOT_READY_TIMEOUT_MS = 0;
 
     // 【待确认】0 表示禁用飞轮，按新车实际数量改成 1 或 2。

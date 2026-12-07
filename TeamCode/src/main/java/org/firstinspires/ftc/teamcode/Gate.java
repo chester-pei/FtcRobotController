@@ -18,6 +18,10 @@ final class Gate {
                 && Config.GATE_OPEN_POSITION != Config.GATE_BLOCK_POSITION;
     }
 
+    boolean isBlockingCommanded() {
+        return commandedPosition == Config.GATE_BLOCK_POSITION;
+    }
+
     boolean block() {
         if (servo == null || !Config.isServoPosition(Config.GATE_BLOCK_POSITION)) {
             status = "请配置 Gate 舵机及挡球位";
