@@ -1,6 +1,8 @@
 package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.robotcore.hardware.DcMotor;
+import com.qualcomm.robotcore.hardware.DcMotorEx;
+import com.qualcomm.robotcore.hardware.DcMotorSimple;
 import com.qualcomm.robotcore.hardware.HardwareMap;
 import com.qualcomm.robotcore.hardware.Servo;
 
@@ -15,6 +17,9 @@ final class Hardware {
     final DcMotor backRight;
     final Servo turret;
     final Servo gate;
+    final DcMotorEx flywheelPrimary;
+    final DcMotorEx flywheelSecondary;
+    final DcMotorSimple intake;
 
     private final List<String> errors = new ArrayList<>();
 
@@ -33,6 +38,30 @@ final class Hardware {
         }
         turret = turretServo;
         gate = gateServo;
+
+        DcMotorEx primary = Config.FLYWHEEL_MOTOR_COUNT >= 1 && Config.FLYWHEEL_MOTOR_COUNT <= 2
+                ? lookup(hardwareMap, DcMotorEx.class, Config.FLYWHEEL_PRIMARY_NAME) : null;
+        DcMotorEx secondary = Config.FLYWHEEL_MOTOR_COUNT == 2
+                ? lookup(hardwareMap, DcMotorEx.class, Config.FLYWHEEL_SECONDARY_NAME) : null;
+        if (sharesDriveMotor(primary) || sharesDriveMotor(secondary) || (primary != null && primary == secondary)) {
+            errors.add("飞轮电机与另一个飞轮或底盘电机使用了同一设备");
+            primary = null;
+            secondary = null;
+        }
+        flywheelPrimary = primary;
+        flywheelSecondary = secondary;
+
+        DcMotorSimple intakeDevice = lookup(hardwareMap, DcMotorSimple.class, Config.INTAKE_NAME);
+        if (intakeDevice != null && (sharesDriveMotor(intakeDevice)
+                || intakeDevice == primary || intakeDevice == secondary)) {
+            errors.add("吸取与底盘或飞轮使用了同一设备");
+            intakeDevice = null;
+        }
+        intake = intakeDevice;
+    }
+
+    private boolean sharesDriveMotor(DcMotorSimple motor) {
+        return motor != null && (motor == frontLeft || motor == frontRight || motor == backLeft || motor == backRight);
     }
 
     String status() {

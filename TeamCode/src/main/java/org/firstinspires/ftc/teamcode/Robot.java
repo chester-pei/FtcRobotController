@@ -13,10 +13,14 @@ public final class Robot {
     private final Drive drive;
     private final Turret turret;
     private final Gate gate;
+    private final Flywheel flywheel;
+    private final Intake intake;
+    private final ShotSequence shot;
     private final PinpointLocalization localization;
 
     private double targetDegrees = Double.NaN;
     private boolean gateTestStarted;
+    private boolean gateOpenTestRequested;
     private boolean stopped;
 
     public Robot(HardwareMap hardwareMap) {
@@ -28,6 +32,9 @@ public final class Robot {
         drive = new Drive(hardware);
         turret = new Turret(hardware.turret);
         gate = new Gate(hardware.gate);
+        flywheel = new Flywheel(hardware.flywheelPrimary, hardware.flywheelSecondary);
+        intake = new Intake(hardware.intake);
+        shot = new ShotSequence(intake, gate, flywheel);
         localization = new PinpointLocalization(hardwareMap, Config.PINPOINT_NAME,
                 Config.X_POD_OFFSET_MM, Config.Y_POD_OFFSET_MM, Config.POD_TICKS_PER_MM,
                 Config.X_POD_DIRECTION, Config.Y_POD_DIRECTION, Config.startPose(), initializeFieldPose);
@@ -35,7 +42,7 @@ public final class Robot {
 
     public void beginMatch() {
         localization.finishMatchInitialization();
-        gate.block();
+        shot.start();
         turret.startMatch();
         drive.start();
     }
@@ -55,6 +62,10 @@ public final class Robot {
         turret.updateMatch(toggleFrontLock, targetDegrees);
     }
 
+    public void updateMatchMechanisms(boolean shootPressed, boolean intakeHeld) {
+        shot.update(shootPressed, intakeHeld);
+    }
+
     public void runTuning(Config.TuningTest test) {
         switch (test) {
             case TURRET_CENTER:
@@ -72,11 +83,28 @@ public final class Robot {
                     gate.block();
                 }
                 break;
+            case GATE_OPEN:
+                if (!gateTestStarted) {
+                    gateTestStarted = true;
+                    if (gate.canRelease()) {
+                        gateOpenTestRequested = true;
+                    }
+                    gate.open();
+                }
+                break;
+            case FLYWHEEL:
+                flywheel.setTargetRpm(Config.FLYWHEEL_TEST_RPM);
+                flywheel.update();
+                break;
             case NONE:
             case PINPOINT:
                 // 定位测试使用本轮已经更新的位姿。
                 break;
         }
+    }
+
+    public void observeFlywheel() {
+        flywheel.update();
     }
 
     public void addTelemetry(Telemetry telemetry) {
@@ -102,9 +130,15 @@ public final class Robot {
         telemetry.addData("炮台右/左限位 (°)", "%.1f / %.1f",
                 Config.TURRET_RIGHT_DEGREES, Config.TURRET_LEFT_DEGREES);
         telemetry.addData("炮台指令变化率 (/s)", "%.3f", Config.TURRET_POSITION_PER_SECOND);
+        flywheel.addTelemetry(telemetry);
+        telemetry.addData("飞轮预热/发射/测试/上限 (RPM)", "%.0f / %.0f / %.0f / %.0f",
+                Config.FLYWHEEL_PREHEAT_RPM, Config.FLYWHEEL_MATCH_RPM,
+                Config.FLYWHEEL_TEST_RPM, Config.FLYWHEEL_MAX_RPM);
+        intake.addTelemetry(telemetry);
+        shot.addTelemetry(telemetry);
         telemetry.addData("Gate", gate.status());
-        telemetry.addData("挡球设置 / 下发", "%.4f / %.4f",
-                Config.GATE_BLOCK_POSITION, gate.commandedPosition());
+        telemetry.addData("Gate 挡球/放球/下发", "%.4f / %.4f / %.4f",
+                Config.GATE_BLOCK_POSITION, Config.GATE_OPEN_POSITION, gate.commandedPosition());
     }
 
     public void stop() {
@@ -113,6 +147,11 @@ public final class Robot {
         }
         stopped = true;
         drive.stop();
-        // OpMode 结束后保留最后一条舵机指令，不在 Stop 阶段触发新动作。
+        shot.stop();
+        if (gateOpenTestRequested) {
+            gate.block();
+        }
+        flywheel.stop();
+        intake.stop();
     }
 }

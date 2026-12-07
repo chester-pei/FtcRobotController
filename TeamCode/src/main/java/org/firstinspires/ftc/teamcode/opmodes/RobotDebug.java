@@ -35,6 +35,7 @@ public final class RobotDebug extends OpMode {
     private void showStatus() {
         // 只更新定位和遥测，机构保持无操作状态。
         robot.updateLocalization();
+        robot.observeFlywheel();
         robot.addTelemetry(telemetry);
         telemetry.update();
     }

@@ -9,7 +9,7 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 
 /** 在源码中填写新车实测值。空字符串、null 和 NaN 表示尚未配置。 */
 public final class Config {
-    public enum TuningTest { NONE, PINPOINT, TURRET_CENTER, TURRET_MIN, TURRET_MAX, GATE_BLOCK }
+    public enum TuningTest { NONE, PINPOINT, TURRET_CENTER, TURRET_MIN, TURRET_MAX, GATE_BLOCK, GATE_OPEN, FLYWHEEL }
 
     // 【待确认】在驾驶站运行 Robot Tuning 时，只测试此项。
     public static final TuningTest TUNING_TEST = TuningTest.NONE;
@@ -59,6 +59,42 @@ public final class Config {
     static final String GATE_NAME = "";
     // 【待校准】挡球位。GATE_BLOCK 测试和 TeleOp 共用此值。
     static final double GATE_BLOCK_POSITION = Double.NaN;
+    // 【待校准】发射放球位，必须与挡球位不同。
+    static final double GATE_OPEN_POSITION = Double.NaN;
+
+    // 【待确认】吸取机构的设备名和正向；支持电机或连续旋转舵机。
+    static final String INTAKE_NAME = "";
+    static final DcMotorSimple.Direction INTAKE_DIRECTION = null;
+    // 【待校准】正转用于吸取；反转只在时长大于 0 时启用。
+    static final double INTAKE_POWER = Double.NaN;
+    static final double INTAKE_REVERSE_POWER = Double.NaN;
+    static final long INTAKE_REVERSE_MS = 0;
+
+    // 【待校准】在实车完成各项单机构验证后才启用发射。时长 0 表示待填写。
+    static final boolean SHOOTING_ENABLED = false;
+    static final long GATE_OPEN_MS = 0;
+    static final long SHOT_READY_TIMEOUT_MS = 0;
+
+    // 【待确认】0 表示禁用飞轮，按新车实际数量改成 1 或 2。
+    static final int FLYWHEEL_MOTOR_COUNT = 0;
+    static final String FLYWHEEL_PRIMARY_NAME = "";
+    static final String FLYWHEEL_SECONDARY_NAME = "";
+    static final DcMotorSimple.Direction FLYWHEEL_PRIMARY_DIRECTION = null;
+    static final DcMotorSimple.Direction FLYWHEEL_SECONDARY_DIRECTION = null;
+
+    // 【待校准】飞轮轴每转一圈对应的编码器计数。有传动比时要计入传动比。
+    static final double FLYWHEEL_PRIMARY_TICKS_PER_REV = Double.NaN;
+    static final double FLYWHEEL_SECONDARY_TICKS_PER_REV = Double.NaN;
+
+    // 【待校准】比赛、调试转速以及机构允许的最高转速，单位 RPM。
+    // 预热转速未单独设定时，采用已配置的比赛发射转速。
+    static final double FLYWHEEL_PREHEAT_RPM = Double.NaN;
+    static final double FLYWHEEL_MATCH_RPM = Double.NaN;
+    static final double FLYWHEEL_TEST_RPM = Double.NaN;
+    static final double FLYWHEEL_MAX_RPM = Double.NaN;
+    // 【待校准】达到容差并持续此时长后，遥测显示转速就绪。
+    static final double FLYWHEEL_READY_TOLERANCE_RPM = Double.NaN;
+    static final int FLYWHEEL_READY_DWELL_MS = 200;
 
     private Config() {
     }
