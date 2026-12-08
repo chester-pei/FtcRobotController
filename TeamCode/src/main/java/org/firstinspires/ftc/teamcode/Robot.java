@@ -21,7 +21,9 @@ public final class Robot {
     private final ShotRpmLookup rpmLookup = new ShotRpmLookup(
             Config.FLYWHEEL_RPM_BY_DISTANCE_INCHES, Config.FLYWHEEL_MAX_RPM);
 
-    private final TargetSelector targetSelector = new TargetSelector();
+    private final Config.Opening opening;
+    private final Pose2D configuredStartPose;
+    private final TargetSelector targetSelector;
 
     private TargetSelector.Point aimPoint;
     private Aim.Target aimTarget = Aim.INVALID;
@@ -34,16 +36,20 @@ public final class Robot {
         this(hardwareMap, true);
     }
 
+    public Robot(HardwareMap hardwareMap, Config.Opening opening) {
+        this(hardwareMap, PinpointLocalization.Startup.FIXED_START, opening);
+    }
+
     public Robot(HardwareMap hardwareMap, boolean initializeFieldPose) {
         this(hardwareMap, initializeFieldPose ? PinpointLocalization.Startup.FIXED_START
-                : PinpointLocalization.Startup.READ_ONLY);
+                : PinpointLocalization.Startup.READ_ONLY, Config.Opening.A);
     }
 
     public static Robot continueAfterAuto(HardwareMap hardwareMap) {
-        return new Robot(hardwareMap, PinpointLocalization.Startup.AUTO_HANDOFF);
+        return new Robot(hardwareMap, PinpointLocalization.Startup.AUTO_HANDOFF, Config.Opening.A);
     }
 
-    private Robot(HardwareMap hardwareMap, PinpointLocalization.Startup startup) {
+    private Robot(HardwareMap hardwareMap, PinpointLocalization.Startup startup, Config.Opening opening) {
         hardware = new Hardware(hardwareMap);
         drive = new Drive(hardware);
         turret = new Turret(hardware.turret, hardware.turretSecondary);
@@ -54,11 +60,15 @@ public final class Robot {
         shot = new ShotSequence(intake, gate, flywheel);
         localization = new PinpointLocalization(hardwareMap, Config.PINPOINT_NAME,
                 Config.X_POD_OFFSET_MM, Config.Y_POD_OFFSET_MM, Config.POD_TICKS_PER_MM,
-                Config.X_POD_DIRECTION, Config.Y_POD_DIRECTION, Config.startPose(), startup);
+                Config.X_POD_DIRECTION, Config.Y_POD_DIRECTION, opening, startup);
+        this.opening = localization.opening();
+        configuredStartPose = this.opening.startPose();
+        targetSelector = new TargetSelector(this.opening.initialTarget());
     }
 
     public void beginMatch() {
         localization.finishMatchInitialization();
+        targetSelector.reset();
         shot.start();
         turret.startMatch();
         scoop.startMatch();
@@ -95,7 +105,7 @@ public final class Robot {
     public void beginAuto() {
         localization.finishMatchInitialization();
         drive.start();
-        autoRoute = new AutoRoute();
+        autoRoute = new AutoRoute(opening.autoWaypoints());
     }
 
     public void updateAuto() {
@@ -152,8 +162,10 @@ public final class Robot {
                     pose.getX(DistanceUnit.INCH), pose.getY(DistanceUnit.INCH),
                     pose.getHeading(AngleUnit.DEGREES));
         }
-        telemetry.addData("开局 X/Y/航向 (in/°)", "%.2f / %.2f / %.1f",
-                Config.START_X_INCHES, Config.START_Y_INCHES, Config.START_HEADING_DEGREES);
+        telemetry.addData("开局方案", opening);
+        telemetry.addData("配置起点 X/Y/航向 (in/°)", "%.2f / %.2f / %.1f",
+                configuredStartPose.getX(DistanceUnit.INCH), configuredStartPose.getY(DistanceUnit.INCH),
+                configuredStartPose.getHeading(AngleUnit.DEGREES));
         telemetry.addData("瞄准点", targetSelector.status() + (shot.isAimPointLocked() ? " · 本次锁定" : ""));
         if (aimPoint != null) {
             telemetry.addData("目标 X/Y (in)", "%.2f / %.2f", aimPoint.x, aimPoint.y);

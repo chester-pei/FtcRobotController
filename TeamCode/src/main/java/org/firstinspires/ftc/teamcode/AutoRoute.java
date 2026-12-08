@@ -25,8 +25,7 @@ final class AutoRoute {
     private int nextWaypoint;
     private String status;
 
-    AutoRoute() {
-        double[][] configuredWaypoints = Config.AUTO_WAYPOINTS;
+    AutoRoute(double[][] configuredWaypoints) {
         if (configuredWaypoints != null && configuredWaypoints.length == 0) {
             waypoints = configuredWaypoints;
             status = "未配置 AUTO 路点，原地等待";

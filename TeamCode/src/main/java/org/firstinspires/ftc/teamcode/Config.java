@@ -22,6 +22,29 @@ public final class Config {
 
     public enum TargetSwitchAxis { X, Y }
 
+    enum OpeningTarget { BY_POSITION, LOW, HIGH }
+
+    public enum Opening {
+        A, B;
+
+        Pose2D startPose() {
+            if (this == B) {
+                return new Pose2D(DistanceUnit.INCH, START_B_X_INCHES, START_B_Y_INCHES,
+                        AngleUnit.DEGREES, START_B_HEADING_DEGREES);
+            }
+            return new Pose2D(DistanceUnit.INCH, START_X_INCHES, START_Y_INCHES,
+                    AngleUnit.DEGREES, START_HEADING_DEGREES);
+        }
+
+        OpeningTarget initialTarget() {
+            return this == B ? OPENING_B_TARGET : OPENING_A_TARGET;
+        }
+
+        double[][] autoWaypoints() {
+            return this == B ? AUTO_B_WAYPOINTS : AUTO_WAYPOINTS;
+        }
+    }
+
     // Robot Tuning 在按 START 后运行此项。NONE 表示只看遥测。
     public static final TuningTest TUNING_TEST = TuningTest.NONE;
 
@@ -49,11 +72,15 @@ public final class Config {
     static final GoBildaPinpointDriver.EncoderDirection X_POD_DIRECTION = null;
     static final GoBildaPinpointDriver.EncoderDirection Y_POD_DIRECTION = null;
 
-    // 【待确认】INIT 时使用的固定起点，实际摆车位置和车头朝向要与这里一致。
+    // 【待确认】方案 A 的固定起点，实际摆车位置和车头朝向要与这里一致。
     // X、Y 用英寸，航向用度。场地 X 正向为 0°，逆时针为正。
     static final double START_X_INCHES = Double.NaN;
     static final double START_Y_INCHES = Double.NaN;
     static final double START_HEADING_DEGREES = Double.NaN;
+    // 【待确认】方案 B 的固定起点，与方案 A 使用同一场地坐标系。
+    static final double START_B_X_INCHES = Double.NaN;
+    static final double START_B_Y_INCHES = Double.NaN;
+    static final double START_B_HEADING_DEGREES = Double.NaN;
     // 【待确认】固定瞄准点，也是开启半场切换后的低坐标侧目标。与起点共用场地坐标，单位 in。
     static final double TARGET_X_INCHES = Double.NaN;
     static final double TARGET_Y_INCHES = Double.NaN;
@@ -63,10 +90,14 @@ public final class Config {
     static final double TARGET_SWITCH_HYSTERESIS_INCHES = 0;
     static final double TARGET_HIGH_X_INCHES = Double.NaN;
     static final double TARGET_HIGH_Y_INCHES = Double.NaN;
+    // 【待确认】LOW/HIGH 分别指上面的两个目标。BY_POSITION 用 TeleOp 开局所在半场选点。
+    // 指定 LOW/HIGH 时，即使一开始在同一半场，也先使用各方案指定的目标。
+    static final OpeningTarget OPENING_A_TARGET = OpeningTarget.BY_POSITION;
+    static final OpeningTarget OPENING_B_TARGET = OpeningTarget.HIGH;
 
-    // AUTO 和单独练习的固定起点都使用上面 START。每个路点是 {场地 X in, 场地 Y in, 航向度}。
-    // 【待确认】按实际路线依次填写，空表时 AUTO 原地等待。
+    // 【待确认】两套 AUTO 路点分别填写。每行是 {场地 X in, 场地 Y in, 航向度}，空表时原地等待。
     static final double[][] AUTO_WAYPOINTS = {};
+    static final double[][] AUTO_B_WAYPOINTS = {};
     // 以下是低速路点控制的初始调试值，底盘仍受 DRIVE_MAX_POWER 限制。
     static final double AUTO_MAX_COMMAND = 0.5;
     static final double AUTO_TRANSLATION_GAIN = 0.05;
@@ -170,11 +201,6 @@ public final class Config {
     static final PIDFCoefficients FLYWHEEL_PIDF = null;
 
     private Config() {
-    }
-
-    static Pose2D startPose() {
-        return new Pose2D(DistanceUnit.INCH, START_X_INCHES, START_Y_INCHES,
-                AngleUnit.DEGREES, START_HEADING_DEGREES);
     }
 
     static boolean isServoPosition(double value) {

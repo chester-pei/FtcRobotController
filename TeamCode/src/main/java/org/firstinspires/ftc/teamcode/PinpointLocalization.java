@@ -16,11 +16,13 @@ public final class PinpointLocalization {
     private static final class Handoff {
         final GoBildaPinpointDriver device;
         final Pose2D pose;
+        final Config.Opening opening;
         final long recordedNanos = System.nanoTime();
 
-        Handoff(GoBildaPinpointDriver device, Pose2D pose) {
+        Handoff(GoBildaPinpointDriver device, Pose2D pose, Config.Opening opening) {
             this.device = device;
             this.pose = pose;
+            this.opening = opening;
         }
 
         boolean isRecent() {
@@ -41,6 +43,7 @@ public final class PinpointLocalization {
 
     private final Pose2D startPose;
     private final Startup startup;
+    private Config.Opening opening;
     private Handoff pendingHandoff;
     private GoBildaPinpointDriver driver;
     private Pose2D pose;
@@ -49,8 +52,9 @@ public final class PinpointLocalization {
 
     PinpointLocalization(HardwareMap hardwareMap, String name, double xPodOffsetMm, double yPodOffsetMm,
                          double ticksPerMm, GoBildaPinpointDriver.EncoderDirection xDirection,
-                         GoBildaPinpointDriver.EncoderDirection yDirection, Pose2D startPose, Startup startup) {
-        this.startPose = startPose;
+                         GoBildaPinpointDriver.EncoderDirection yDirection, Config.Opening opening, Startup startup) {
+        this.opening = opening;
+        startPose = opening.startPose();
         this.startup = startup;
         if (startup == Startup.FIXED_START) {
             // 任何重新建立场地基准的入口都会使上一轮交接失效。
@@ -81,6 +85,7 @@ public final class PinpointLocalization {
                     return;
                 }
                 pendingHandoff = available;
+                this.opening = available.opening;
                 driver = device;
                 status = "校验 AUTO 结束位姿与当前读数";
                 return;
@@ -182,8 +187,12 @@ public final class PinpointLocalization {
 
     void recordAutoHandoff() {
         if (startup == Startup.FIXED_START && pose != null) {
-            AUTO_HANDOFF.set(new Handoff(driver, pose));
+            AUTO_HANDOFF.set(new Handoff(driver, pose, opening));
         }
+    }
+
+    Config.Opening opening() {
+        return opening;
     }
 
     private void disable(String reason) {

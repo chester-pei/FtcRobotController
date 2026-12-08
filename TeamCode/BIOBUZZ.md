@@ -20,10 +20,10 @@
 
 | 入口 | 操作 |
 |---|---|
-| `BIOBUZZ TeleOp` | 单独练习从固定起点初始化。PS5 手柄 1 左摇杆平移，右摇杆横轴转向。`○` 切换自动瞄准和回正锁定，`×` 关闭飞轮预热，`R2` 发射，按住 `L2` 收球，`□` 切换 Scoop。 |
+| `BIOBUZZ TeleOp` / `BIOBUZZ TeleOp B` | 单独练习从方案 A / B 的固定起点初始化。PS5 手柄 1 左摇杆平移，右摇杆横轴转向。`○` 切换自动瞄准和回正锁定，`×` 关闭飞轮预热，`R2` 发射，按住 `L2` 收球，`□` 切换 Scoop。 |
 | `Robot Tuning` | 在源码中设置 `TUNING_TEST` 后编译部署。按 `INIT` 查看配置，按 `START` 执行单项调试。`NONE` 查看当前位姿和飞轮读数。 |
-| `BIOBUZZ Auto` | 按 Pinpoint 位姿执行配置的场地路点，结束时保存当前场地基准的交接记录。 |
-| `BIOBUZZ TeleOp AUTO` | AUTO 后使用相同的驾驶操作并继承 Pinpoint 场地基准。AUTO 会预选此入口。 |
+| `BIOBUZZ Auto` / `BIOBUZZ Auto B` | 从方案 A / B 的起点执行对应路点，结束时保存开局方案和 Pinpoint 位姿。 |
+| `BIOBUZZ TeleOp AUTO` | 两个 AUTO 都预选此入口。TeleOp 继承开局方案和 Pinpoint 场地位姿。 |
 
 炮台端点超出可转范围或位姿不可用时，自动瞄准暂停更新舵机指令，驾驶和回正仍可使用。比赛开局让车静止在配置的起点，等 Pinpoint 显示 READY 再按 START。若开赛时起始位姿尚未写入，本轮自动瞄准保持停用，仍可驾驶和回正。若遥测提示 Pinpoint 丢失场地基准，回到已知起点重新初始化。
 
@@ -31,12 +31,18 @@
 
 Pinpoint 起始位姿在 `BIOBUZZ TeleOp` 的 INIT 阶段校准并检查。Robot Tuning 的舵机固定位置和飞轮目标 RPM 在 START 下发一次，炮台扫端点和飞轮控制在循环中运行。第一轮上车验证顺序为 Pinpoint 读数、炮台正前方和左右端、Gate 挡球位、底盘方向、边开车边瞄准、按键回正和停止。Gate 和飞轮先用空球路单独测试，确认舵机动作、飞轮转向、实测 RPM 和 STOP 后的滑停。
 
-## 半场选点与 AUTO
+## 开局方案、半场选点与 AUTO
+
+| 方案 | 起始位姿 | 首个瞄准点 | AUTO 路点 |
+|---|---|---|---|
+| A | `START_X_INCHES`、`START_Y_INCHES`、`START_HEADING_DEGREES` | `OPENING_A_TARGET` | `AUTO_WAYPOINTS` |
+| B | `START_B_X_INCHES`、`START_B_Y_INCHES`、`START_B_HEADING_DEGREES` | `OPENING_B_TARGET` | `AUTO_B_WAYPOINTS` |
 
 - 在场地坐标系中选 `TARGET_SWITCH_AXIS` 的 `X` 或 `Y`，设置 `TARGET_SWITCH_BOUNDARY_INCHES`。低坐标半场用 `TARGET_X_INCHES` / `TARGET_Y_INCHES`，高坐标半场用 `TARGET_HIGH_X_INCHES` / `TARGET_HIGH_Y_INCHES`。`TARGET_SWITCH_HYSTERESIS_INCHES` 可用于减轻临界线附近来回切换。选点依据是 Pinpoint 的车身位置。遥测显示当前目标及是否锁定。
+- 开局目标填 `LOW` 或 `HIGH` 时，TeleOp 从指定点开始，车首次实际跨半场后才按新半场选点。填 `BY_POSITION` 时直接按 TeleOp 起始位姿的半场选点。`TARGET_SWITCH_AXIS` 留 `null` 时始终使用首个目标，`BY_POSITION` 此时使用低侧坐标。
 - 发射请求受理时一次性校验送料功率和本次 RPM，随后锁定目标坐标和 RPM。炮台继续按实时位姿跟踪该坐标，本次发射结束后恢复半场切换。
-- `AUTO_WAYPOINTS` 按行填写 `{场地 X 英寸, 场地 Y 英寸, 车头航向度}`，航向以场地 X 正向为零、逆时针为正。AUTO 从 `START_*` 建立场地基准，按照路点顺序控制底盘。到达中间点时同一轮计算下一点的底盘指令。路点为空时原地等待。途中失去位姿会停车等待。到达最后一个路点或停止 AUTO 时停车。
-- 连续比赛用 `BIOBUZZ Auto` 后预选的 `BIOBUZZ TeleOp AUTO`。INIT 确认同一 Pinpoint 并预览位姿。START 读取新位姿，按记录时效和交接容差核对 AUTO 的结束位姿。交接失败时遥测提示，定位相关的自动发射保持停用。单独练习选择 `BIOBUZZ TeleOp`，从按 `START_*` 摆好的位置初始化。
+- 两套路点表按行填写 `{场地 X 英寸, 场地 Y 英寸, 车头航向度}`，航向以场地 X 正向为零、逆时针为正。AUTO 从所选方案的起点建立场地基准，按照路点顺序控制底盘。到达中间点时同一轮计算下一点的底盘指令。路点为空时原地等待。途中失去位姿会停车等待。到达最后一个路点或停止 AUTO 时停车。
+- 赛前摆好车，选择对应的 AUTO 入口。INIT 核对驾驶站的「开局方案」「配置起点」「位姿」和「目标 X/Y」。切换到预选的 `BIOBUZZ TeleOp AUTO` 后，START 读取新位姿并核对 AUTO 的结束位姿。实时「位姿」应从 AUTO 结束位置延续。交接失败时遥测提示，定位相关的自动发射保持停用。
 
 ## 飞轮 PID / PIDF 调试
 

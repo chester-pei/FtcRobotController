@@ -3,6 +3,7 @@ package org.firstinspires.ftc.teamcode.opmodes;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 
+import org.firstinspires.ftc.teamcode.Config;
 import org.firstinspires.ftc.teamcode.Robot;
 
 @TeleOp(name = "BIOBUZZ TeleOp", group = "BIOBUZZ")
@@ -17,7 +18,7 @@ public class CompetitionTeleOp extends OpMode {
 
     @Override
     public void init() {
-        robot = useAutoHandoff() ? Robot.continueAfterAuto(hardwareMap) : new Robot(hardwareMap);
+        robot = useAutoHandoff() ? Robot.continueAfterAuto(hardwareMap) : new Robot(hardwareMap, opening());
         // 只在 SDK 准备刷新驾驶站时生成整屏遥测。
         telemetry.addAction(this::collectStatus);
         init_loop();
@@ -25,6 +26,10 @@ public class CompetitionTeleOp extends OpMode {
 
     protected boolean useAutoHandoff() {
         return false;
+    }
+
+    protected Config.Opening opening() {
+        return Config.Opening.A;
     }
 
     @Override
