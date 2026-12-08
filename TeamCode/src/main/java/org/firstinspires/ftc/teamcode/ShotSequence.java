@@ -59,15 +59,15 @@ final class ShotSequence {
                 ? "等待 Gate 关到挡球位" : "请标定 Gate 关门等待时间");
     }
 
-    void update(boolean shootPressedEdge, boolean intakeHeld, double plannedRpm,
-                Aim.Target target, Turret.AimState turretAim) {
+    void update(boolean preheatPressedEdge, boolean shootPressedEdge, boolean intakeHeld,
+                double plannedRpm, Aim.Target target, Turret.AimState turretAim) {
         if (phase == Phase.INACTIVE) {
             return;
         }
         if (phase == Phase.CLOSING_GATE && phaseElapsed()) {
             enter(Phase.IDLE, "已等待 Gate 关门，可收球");
         }
-        preheatRequested |= shootPressedEdge;
+        preheatRequested |= preheatPressedEdge || shootPressedEdge;
         if (shootPressedEdge && phase == Phase.IDLE) {
             beginShot(plannedRpm, target, turretAim);
         }

@@ -7,8 +7,11 @@ import org.firstinspires.ftc.teamcode.Robot;
 
 @TeleOp(name = "BIOBUZZ TeleOp", group = "BIOBUZZ")
 public class CompetitionTeleOp extends OpMode {
+    private static final float TRIGGER_THRESHOLD = 0.5f;
+
     private Robot robot;
     private boolean previousFrontLockButton;
+    private boolean previousPreheatButton;
     private boolean previousShootButton;
     private boolean previousScoopButton;
 
@@ -32,28 +35,32 @@ public class CompetitionTeleOp extends OpMode {
 
     @Override
     public void start() {
-        // 开赛前一直按住右肩键时，先松开，再按下才会切换。
-        previousFrontLockButton = gamepad1.right_bumper;
-        // A 和 X 使用按下沿，START 前已经按住的键不触发。
-        previousShootButton = gamepad1.a;
-        previousScoopButton = gamepad1.x;
+        // 切换、预热和发射按下沿触发。START 前按住时，须先松开再按。
+        previousFrontLockButton = gamepad1.circle;
+        previousPreheatButton = gamepad1.cross;
+        previousShootButton = gamepad1.right_trigger >= TRIGGER_THRESHOLD;
+        previousScoopButton = gamepad1.square;
         robot.beginMatch();
     }
 
     @Override
     public void loop() {
-        boolean frontLockButton = gamepad1.right_bumper;
+        boolean frontLockButton = gamepad1.circle;
         boolean toggleFrontLock = frontLockButton && !previousFrontLockButton;
         previousFrontLockButton = frontLockButton;
-        boolean shootButton = gamepad1.a;
+        boolean preheatButton = gamepad1.cross;
+        boolean preheatPressedEdge = preheatButton && !previousPreheatButton;
+        previousPreheatButton = preheatButton;
+        boolean shootButton = gamepad1.right_trigger >= TRIGGER_THRESHOLD;
         boolean shootPressedEdge = shootButton && !previousShootButton;
         previousShootButton = shootButton;
-        boolean scoopButton = gamepad1.x;
+        boolean scoopButton = gamepad1.square;
         boolean toggleScoop = scoopButton && !previousScoopButton;
         previousScoopButton = scoopButton;
         // 底盘接口的正方向依次为前、左、逆时针。
         robot.updateMatch(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x,
-                toggleFrontLock, shootPressedEdge, gamepad1.left_bumper, toggleScoop);
+                toggleFrontLock, preheatPressedEdge, shootPressedEdge,
+                gamepad1.left_trigger >= TRIGGER_THRESHOLD, toggleScoop);
         telemetry.update();
     }
 
@@ -66,8 +73,8 @@ public class CompetitionTeleOp extends OpMode {
 
     private void collectStatus() {
         telemetry.clear();
-        telemetry.addData("Gamepad 1", "Left stick: drive | Right stick: turn | RB: auto/front lock");
-        telemetry.addData("Gamepad 1 mechanisms", "A: spin up and shoot | Hold LB: intake | X: Scoop");
+        telemetry.addData("PS5 手柄 1", "左摇杆平移 · 右摇杆转向 · ○ 自动瞄准／回正锁定");
+        telemetry.addData("机构按键", "× 预热 · R2 发射 · 按住 L2 收球 · □ Scoop");
         robot.addTelemetry(telemetry);
     }
 }

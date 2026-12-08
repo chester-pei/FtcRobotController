@@ -106,7 +106,7 @@ public final class Config {
     // 【待校准】放球位的舵机指令，范围 [0, 1]，须与挡球位不同。可用 GATE_OPEN 核对。
     static final double GATE_OPEN_POSITION = Double.NaN;
 
-    // 【待校准】Scoop 独立位置舵机。X 键切换收回或取球。
+    // 【待校准】Scoop 独立位置舵机。PS5 的 □ 键切换收回或取球。
     static final String SCOOP_NAME = "";
     static final double SCOOP_RETRACTED_POSITION = Double.NaN;
     static final double SCOOP_DEPLOYED_POSITION = Double.NaN;
@@ -116,13 +116,13 @@ public final class Config {
     static final String INTAKE_SECONDARY_NAME = "";
     static final DcMotorSimple.Direction INTAKE_DIRECTION = null;
     static final DcMotorSimple.Direction INTAKE_SECONDARY_DIRECTION = null;
-    // 【待校准】左肩键普通收球时两台马达共用的正转功率，范围 (0, 1]。
+    // 【待校准】按住 L2 普通收球时两台马达共用的正转功率，范围 (0, 1]。
     static final double INTAKE_POWER = Double.NaN;
     // 【待校准】短反转功率填正数 (0, 1]，程序会取负号。时长单位为 ms，0 表示关闭短反转。
     static final double INTAKE_REVERSE_POWER = Double.NaN;
     static final long INTAKE_REVERSE_MS = 0;
 
-    // 【待确认】吸取、Gate 和飞轮单项验证后再设为 true，启用 A 键的发射流程。
+    // 【待确认】吸取、Gate 和飞轮单项验证后再设为 true，启用 R2 的发射流程。
     static final boolean SHOOTING_ENABLED = false;
     // 【待校准】发送放球位置给 Gate 舵机后，等待机构实际到位再送料。填入实测耗时，单位 ms。
     static final long GATE_OPEN_DELAY_MS = 0;
@@ -150,7 +150,7 @@ public final class Config {
     // 按飞轮到马达的实际传动计数，炮台舵机的 1:2 齿轮比独立标定。
     static final double FLYWHEEL_PRIMARY_TICKS_PER_REV = Double.NaN;
 
-    // 【待校准】TeleOp 第一次按 A 后的固定预热转速，单位 RPM。NaN 时跟随当前计划的发射转速。
+    // 【待校准】TeleOp 按 × 或 R2 启动后的固定预热转速，单位 RPM。NaN 时跟随当前计划的发射转速。
     static final double FLYWHEEL_PREHEAT_RPM = Double.NaN;
     // 【待校准】距离表留空时使用的固定发射转速，单位 RPM。
     static final double FLYWHEEL_MATCH_RPM = Double.NaN;

@@ -80,13 +80,13 @@ public final class Robot {
     }
 
     public void updateMatch(double forward, double left, double counterclockwise,
-                            boolean toggleFrontLock, boolean shootPressed, boolean intakeHeld,
-                            boolean toggleScoop) {
+                            boolean toggleFrontLock, boolean preheatPressed, boolean shootPressed,
+                            boolean intakeHeld, boolean toggleScoop) {
         // 底盘用手柄指令直接更新。炮台和发射共用随后读到的同一帧位姿。
         drive.drive(forward, left, counterclockwise);
         updateLocalization();
         turret.updateMatch(toggleFrontLock, aimTarget.degrees);
-        shot.update(shootPressed, intakeHeld, plannedShotRpm, aimTarget, turret.aimState());
+        shot.update(preheatPressed, shootPressed, intakeHeld, plannedShotRpm, aimTarget, turret.aimState());
         if (toggleScoop) {
             scoop.toggle();
         }
