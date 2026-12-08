@@ -18,6 +18,7 @@ final class Hardware {
     final Servo turret;
     final Servo turretSecondary;
     final Servo gate;
+    final Servo scoop;
     final DcMotorEx flywheelPrimary;
     final DcMotorEx flywheelSecondary;
     final DcMotorSimple intakePrimary;
@@ -34,15 +35,18 @@ final class Hardware {
         Servo turretServo = lookup(hardwareMap, Servo.class, Config.TURRET_NAME);
         Servo turretSecond = lookup(hardwareMap, Servo.class, Config.TURRET_SECONDARY_NAME);
         Servo gateServo = lookup(hardwareMap, Servo.class, Config.GATE_NAME);
-        boolean gateConflict = sameServoPort(turretServo, gateServo) || sameServoPort(turretSecond, gateServo);
-        if (sameServoPort(turretServo, turretSecond) || gateConflict) {
-            errors.add("炮台两路和 Gate 必须使用各自的舵机端口");
-            turretServo = null;
-            turretSecond = null;
+        Servo scoopServo = lookup(hardwareMap, Servo.class, Config.SCOOP_NAME);
+        boolean gateTurretConflict = sameServoPort(turretServo, gateServo) || sameServoPort(turretSecond, gateServo);
+        boolean scoopTurretConflict = sameServoPort(turretServo, scoopServo) || sameServoPort(turretSecond, scoopServo);
+        boolean scoopGateConflict = sameServoPort(gateServo, scoopServo);
+        boolean turretConflict = sameServoPort(turretServo, turretSecond) || gateTurretConflict || scoopTurretConflict;
+        if (turretConflict || scoopGateConflict) {
+            errors.add("炮台两路、Gate 和 Scoop 必须使用各自的舵机端口");
         }
-        turret = turretServo;
-        turretSecondary = turretSecond;
-        gate = gateConflict ? null : gateServo;
+        turret = turretConflict ? null : turretServo;
+        turretSecondary = turretConflict ? null : turretSecond;
+        gate = gateTurretConflict || scoopGateConflict ? null : gateServo;
+        scoop = scoopTurretConflict || scoopGateConflict ? null : scoopServo;
 
         DcMotorEx primary = Config.FLYWHEEL_MOTOR_COUNT >= 1 && Config.FLYWHEEL_MOTOR_COUNT <= 2
                 ? lookup(hardwareMap, DcMotorEx.class, Config.FLYWHEEL_PRIMARY_NAME) : null;

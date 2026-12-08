@@ -16,7 +16,7 @@ final class Flywheel {
     private final boolean validGains;
     private final boolean configured;
     private final boolean readyCheckEnabled = Double.isFinite(Config.FLYWHEEL_READY_TOLERANCE_RPM)
-            && Config.FLYWHEEL_READY_TOLERANCE_RPM >= 0 && Config.FLYWHEEL_READY_DWELL_MS >= 0;
+            && Config.FLYWHEEL_READY_TOLERANCE_RPM > 0 && Config.FLYWHEEL_READY_DWELL_MS > 0;
 
     private String status;
     private boolean ownsOutputs;
@@ -29,7 +29,6 @@ final class Flywheel {
     private double previousRpm;
     private long previousSampleNanos;
     private boolean ready;
-    private boolean withinTolerance;
     private long withinToleranceSinceNanos;
 
     Flywheel(DcMotorEx primary, DcMotorEx secondary) {
@@ -47,11 +46,8 @@ final class Flywheel {
         if (faulted || !configured) {
             return status;
         }
-        if (!positiveFinite(rpm)) {
-            return "飞轮目标转速无效";
-        }
-        if (rpm > Config.FLYWHEEL_MAX_RPM) {
-            return "飞轮目标转速超出上限";
+        if (!(rpm > 0 && rpm <= Config.FLYWHEEL_MAX_RPM)) {
+            return "飞轮目标转速须为正且不超过上限";
         }
         return validGains ? null : "请配置飞轮轴 PIDF";
     }
@@ -61,36 +57,24 @@ final class Flywheel {
             stop();
             return;
         }
+        if (rpm == targetRpm) {
+            return;
+        }
         String issue = targetIssue(rpm);
         if (issue != null) {
-            stop();
-            if (!faulted) {
-                status = issue;
-            }
+            stop(issue);
             return;
         }
 
-        if (rpm != targetRpm) {
-            targetRpm = rpm;
-            testPower = 0;
-            resetReady();
-            status = "共轴速度闭环";
-        }
+        targetRpm = rpm;
+        testPower = 0;
+        resetReady();
+        status = "共轴速度闭环";
     }
 
     void setTestPower(double power) {
-        if (faulted) {
-            stop();
-            return;
-        }
-        if (!configured) {
-            return;
-        }
-        if (!positiveFinite(power) || power > 1) {
-            stop();
-            if (!faulted) {
-                status = "请配置有效的飞轮测试功率";
-            }
+        if (!configured || faulted || !(power > 0 && power <= 1)) {
+            stop(configured && !faulted ? "请配置有效的飞轮测试功率" : status);
             return;
         }
 
@@ -149,16 +133,25 @@ final class Flywheel {
         return rpm > 0 && ownsOutputs && !faulted && targetRpm == rpm;
     }
 
-    boolean isReadyFor(double rpm) {
-        return isRunningAtTarget(rpm) && ready;
+    boolean hasReadyCalibration() {
+        return readyCheckEnabled;
+    }
+
+    boolean isReady() {
+        return ready;
     }
 
     void stop() {
+        stop(ownsOutputs && !faulted ? "已下发零功率" : status);
+    }
+
+    private void stop(String stopStatus) {
         targetRpm = 0;
         testPower = 0;
         integralPower = 0;
         previousSampleNanos = 0;
         resetReady();
+        status = stopStatus;
         if (!ownsOutputs) {
             return;
         }
@@ -170,8 +163,6 @@ final class Flywheel {
         if (ownsOutputs) {
             faulted = true;
             status = "飞轮停止指令失败";
-        } else if (!faulted) {
-            status = "已下发零功率";
         }
     }
 
@@ -250,16 +241,15 @@ final class Flywheel {
             return;
         }
 
-        if (!withinTolerance) {
-            withinTolerance = true;
+        if (withinToleranceSinceNanos == 0) {
             withinToleranceSinceNanos = now;
         }
-        ready = now - withinToleranceSinceNanos >= Config.FLYWHEEL_READY_DWELL_MS * 1_000_000L;
+        ready = (now - withinToleranceSinceNanos) / 1_000_000L >= Config.FLYWHEEL_READY_DWELL_MS;
     }
 
     private void resetReady() {
         ready = false;
-        withinTolerance = false;
+        withinToleranceSinceNanos = 0;
     }
 
     private static void configureMotor(DcMotorEx motor, DcMotorSimple.Direction direction) {

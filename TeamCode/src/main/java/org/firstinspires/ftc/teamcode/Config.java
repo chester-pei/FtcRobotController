@@ -16,8 +16,11 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 public final class Config {
     public enum TuningTest {
         NONE, PINPOINT, TURRET_PRIMARY_CENTER, TURRET_SECONDARY_CENTER,
-        TURRET_CENTER, TURRET_MIN, TURRET_MAX, GATE_BLOCK, GATE_OPEN, FLYWHEEL, FLYWHEEL_PIDF
+        TURRET_CENTER, TURRET_MIN, TURRET_MAX, GATE_BLOCK, GATE_OPEN,
+        SCOOP_RETRACT, SCOOP_DEPLOY, FLYWHEEL, FLYWHEEL_PIDF
     }
+
+    public enum TargetSwitchAxis { X, Y }
 
     // Robot Tuning 在按 START 后运行此项。NONE 表示只看遥测。
     public static final TuningTest TUNING_TEST = TuningTest.NONE;
@@ -51,9 +54,29 @@ public final class Config {
     static final double START_X_INCHES = Double.NaN;
     static final double START_Y_INCHES = Double.NaN;
     static final double START_HEADING_DEGREES = Double.NaN;
-    // 【待确认】当前程序使用的一组固定瞄准点，与起点共用场地原点和轴方向，单位为英寸。
+    // 【待确认】固定瞄准点，也是开启半场切换后的低坐标侧目标。与起点共用场地坐标，单位 in。
     static final double TARGET_X_INCHES = Double.NaN;
     static final double TARGET_Y_INCHES = Double.NaN;
+    // 选场地 X 或 Y 判断跨线。null 使用固定点。分界与滞回宽度均为 in，0 滞回表示直接跨线切换。
+    static final TargetSwitchAxis TARGET_SWITCH_AXIS = null;
+    static final double TARGET_SWITCH_BOUNDARY_INCHES = Double.NaN;
+    static final double TARGET_SWITCH_HYSTERESIS_INCHES = 0;
+    static final double TARGET_HIGH_X_INCHES = Double.NaN;
+    static final double TARGET_HIGH_Y_INCHES = Double.NaN;
+
+    // AUTO 和单独练习的固定起点都使用上面 START。每个路点是 {场地 X in, 场地 Y in, 航向度}。
+    // 【待确认】按实际路线依次填写，空表时 AUTO 原地等待。
+    static final double[][] AUTO_WAYPOINTS = {};
+    // 以下是低速路点控制的初始调试值，底盘仍受 DRIVE_MAX_POWER 限制。
+    static final double AUTO_MAX_COMMAND = 0.5;
+    static final double AUTO_TRANSLATION_GAIN = 0.05;
+    static final double AUTO_TURN_GAIN = 0.01;
+    static final double AUTO_POSITION_TOLERANCE_INCHES = 2;
+    static final double AUTO_HEADING_TOLERANCE_DEGREES = 5;
+    // AUTO 结束后允许继承 Pinpoint 基准的窗口与位姿变化范围。
+    static final long AUTO_HANDOFF_MAX_AGE_MS = 30_000;
+    static final double AUTO_HANDOFF_MAX_DISPLACEMENT_INCHES = 6;
+    static final double AUTO_HANDOFF_MAX_HEADING_CHANGE_DEGREES = 15;
 
     // 【待校准】从 Pinpoint 所跟踪的车体参考点量到炮台转轴，单位为英寸。向前、向左为正。
     static final double TURRET_FORWARD_INCHES = Double.NaN;
@@ -87,6 +110,13 @@ public final class Config {
     static final double GATE_BLOCK_POSITION = Double.NaN;
     // 【待校准】放球位的舵机指令，范围 [0, 1]，须与挡球位不同。可用 GATE_OPEN 核对。
     static final double GATE_OPEN_POSITION = Double.NaN;
+
+    // 【待校准】Scoop 独立位置舵机。X 键切换收回/取球，延时仅用于估计到位。
+    static final String SCOOP_NAME = "";
+    static final double SCOOP_RETRACTED_POSITION = Double.NaN;
+    static final double SCOOP_DEPLOYED_POSITION = Double.NaN;
+    static final long SCOOP_RETRACT_MS = 0;
+    static final long SCOOP_DEPLOY_MS = 0;
 
     // 【待确认】两台吸取马达在机器人硬件配置中的名称。分别设置方向，使正功率都把球送向 Gate。
     static final String INTAKE_NAME = "";
@@ -156,15 +186,11 @@ public final class Config {
     }
 
     static Pose2D startPose() {
-        if (!Double.isFinite(START_X_INCHES) || !Double.isFinite(START_Y_INCHES)
-                || !Double.isFinite(START_HEADING_DEGREES)) {
-            return null;
-        }
         return new Pose2D(DistanceUnit.INCH, START_X_INCHES, START_Y_INCHES,
                 AngleUnit.DEGREES, START_HEADING_DEGREES);
     }
 
     static boolean isServoPosition(double value) {
-        return Double.isFinite(value) && value >= 0 && value <= 1;
+        return value >= 0 && value <= 1;
     }
 }

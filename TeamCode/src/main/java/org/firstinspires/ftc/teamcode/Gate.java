@@ -5,17 +5,20 @@ import com.qualcomm.robotcore.hardware.Servo;
 /** Gate 舵机只由这一模块下发挡球或放球位。 */
 final class Gate {
     private final Servo servo;
+    private final boolean blockConfigured;
+    private final boolean releaseConfigured;
     private String status = "等待挡球指令";
     private double commandedPosition = Double.NaN;
 
     Gate(Servo servo) {
         this.servo = servo;
+        blockConfigured = servo != null && Config.isServoPosition(Config.GATE_BLOCK_POSITION);
+        releaseConfigured = blockConfigured && Config.isServoPosition(Config.GATE_OPEN_POSITION)
+                && Config.GATE_OPEN_POSITION != Config.GATE_BLOCK_POSITION;
     }
 
     boolean canRelease() {
-        return servo != null && Config.isServoPosition(Config.GATE_BLOCK_POSITION)
-                && Config.isServoPosition(Config.GATE_OPEN_POSITION)
-                && Config.GATE_OPEN_POSITION != Config.GATE_BLOCK_POSITION;
+        return releaseConfigured;
     }
 
     boolean isBlockingCommanded() {
@@ -23,7 +26,7 @@ final class Gate {
     }
 
     boolean block() {
-        if (servo == null || !Config.isServoPosition(Config.GATE_BLOCK_POSITION)) {
+        if (!blockConfigured) {
             status = "请配置 Gate 舵机及挡球位";
             return false;
         }

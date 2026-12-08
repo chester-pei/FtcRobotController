@@ -1,20 +1,46 @@
 package org.firstinspires.ftc.teamcode.opmodes;
 
 import com.qualcomm.robotcore.eventloop.opmode.Autonomous;
-import com.qualcomm.robotcore.eventloop.opmode.Disabled;
 import com.qualcomm.robotcore.eventloop.opmode.OpMode;
 
-@Autonomous(name = "BIOBUZZ Auto", group = "BIOBUZZ")
-@Disabled
+import org.firstinspires.ftc.teamcode.Robot;
+
+@Autonomous(name = "BIOBUZZ Auto", group = "BIOBUZZ", preselectTeleOp = "BIOBUZZ TeleOp AUTO")
 public final class CompetitionAuto extends OpMode {
+    private Robot robot;
+
     @Override
     public void init() {
-        telemetry.addLine("Autonomous route is pending");
-        telemetry.update();
+        robot = new Robot(hardwareMap);
+        init_loop();
+    }
+
+    @Override
+    public void init_loop() {
+        robot.updateLocalization();
+        showStatus();
+    }
+
+    @Override
+    public void start() {
+        robot.beginAuto();
     }
 
     @Override
     public void loop() {
-        // 路线确定后在这里推进自动赛状态，并调用 Robot 的机构接口。
+        robot.updateAuto();
+        showStatus();
+    }
+
+    @Override
+    public void stop() {
+        if (robot != null) {
+            robot.stop();
+        }
+    }
+
+    private void showStatus() {
+        robot.addTelemetry(telemetry);
+        telemetry.update();
     }
 }

@@ -32,10 +32,8 @@ final class Turret {
     private final Servo secondary;
     private Mode mode = Mode.AUTO;
     private AimState aimState = AimState.NOT_CONFIGURED;
-    private boolean pairConfigured;
-    private boolean startupPending;
+    private final boolean pairConfigured;
     private long startupCommandNanos;
-    private boolean outputFailed;
     private double commandedDegrees = Double.NaN;
     private double primaryPosition = Double.NaN;
     private double secondaryPosition = Double.NaN;
@@ -47,12 +45,14 @@ final class Turret {
     Turret(Servo primary, Servo secondary) {
         this.primary = primary;
         this.secondary = secondary;
+        pairConfigured = hasCalibratedPath();
     }
 
     void startMatch() {
+        if (aimState == AimState.OUTPUT_FAILED) {
+            return;
+        }
         mode = Mode.AUTO;
-        pairConfigured = hasCalibratedPath();
-        startupPending = pairConfigured;
         startupCommandNanos = 0;
         stableSinceNanos = 0;
         setAimState(pairConfigured ? AimState.STARTUP_CENTERING : AimState.NOT_CONFIGURED);
@@ -63,12 +63,13 @@ final class Turret {
             mode = mode == Mode.AUTO ? Mode.FORWARD_LOCK : Mode.AUTO;
             stableSinceNanos = 0;
         }
-        if (!pairConfigured || outputFailed) {
+        if (!pairConfigured || aimState == AimState.OUTPUT_FAILED) {
             return;
         }
 
         long now = System.nanoTime();
-        if (startupPending && !finishStartupCentering(now)) {
+        if ((aimState == AimState.STARTUP_CENTERING || aimState == AimState.STARTUP_NOT_CONFIGURED)
+                && !finishStartupCentering(now)) {
             return;
         }
         if (mode == Mode.FORWARD_LOCK) {
@@ -80,18 +81,36 @@ final class Turret {
             holdPosition(AimState.OUT_OF_RANGE, now);
         } else {
             moveToward(targetDegrees, now);
-            if (!outputFailed) {
+            if (aimState != AimState.OUTPUT_FAILED) {
                 updateEstimatedReadiness(targetDegrees, now);
             }
         }
     }
 
-    void tuneSingleCenter(boolean useSecondary) {
-        Servo servo = useSecondary ? secondary : primary;
-        double center = useSecondary ? Config.TURRET_SECONDARY_CENTER_POSITION : Config.TURRET_CENTER_POSITION;
-        if (outputFailed) {
+    void runTuning(Config.TuningTest test) {
+        if (aimState == AimState.OUTPUT_FAILED) {
             return;
         }
+        switch (test) {
+            case TURRET_PRIMARY_CENTER:
+            case TURRET_SECONDARY_CENTER:
+                tuneSingleCenter(test == Config.TuningTest.TURRET_SECONDARY_CENTER);
+                break;
+            case TURRET_CENTER:
+                tuneCenter();
+                break;
+            case TURRET_MIN:
+            case TURRET_MAX:
+                tuneLimit(test == Config.TuningTest.TURRET_MAX);
+                break;
+            default:
+                break;
+        }
+    }
+
+    private void tuneSingleCenter(boolean useSecondary) {
+        Servo servo = useSecondary ? secondary : primary;
+        double center = useSecondary ? Config.TURRET_SECONDARY_CENTER_POSITION : Config.TURRET_CENTER_POSITION;
         if (servo == null || !Config.isServoPosition(center)) {
             status = "请填写待测舵机名称和正前方指令";
             return;
@@ -103,10 +122,7 @@ final class Turret {
         }
     }
 
-    void tuneCenter() {
-        if (outputFailed) {
-            return;
-        }
+    private void tuneCenter() {
         if (primary == null || secondary == null || !Config.isServoPosition(Config.TURRET_CENTER_POSITION)
                 || !Config.isServoPosition(Config.TURRET_SECONDARY_CENTER_POSITION)) {
             status = "请填写两只舵机名称和已确认的正前方指令";
@@ -118,11 +134,8 @@ final class Turret {
         }
     }
 
-    void tuneLimit(boolean leftLimit) {
-        if (outputFailed) {
-            return;
-        }
-        if (!hasCalibratedPath()) {
+    private void tuneLimit(boolean leftLimit) {
+        if (!pairConfigured) {
             status = "请填写两只舵机标定、机械角限位和角度变化率";
             return;
         }
@@ -163,7 +176,7 @@ final class Turret {
 
     private static boolean validPositions(double right, double center, double left) {
         return Config.isServoPosition(right) && Config.isServoPosition(left)
-                && Config.isServoPosition(center) && center > Math.min(right, left)
+                && center > Math.min(right, left)
                 && center < Math.max(right, left);
     }
 
@@ -188,16 +201,13 @@ final class Turret {
             // 初始实际角度未知。发一次正前方指令，再按实测最长回正耗时等待。
             setAimState(AimState.STARTUP_CENTERING);
             writePair(0);
-            if (!outputFailed) {
-                startupCommandNanos = System.nanoTime();
-            }
+            startupCommandNanos = System.nanoTime();
             return false;
         }
         if ((now - startupCommandNanos) / 1_000_000L < Config.TURRET_STARTUP_SETTLE_MS) {
             return false;
         }
 
-        startupPending = false;
         // 回正等待时间不计入自动跟踪的第一步转动。
         lastUpdateNanos = now;
         return true;
@@ -270,7 +280,6 @@ final class Turret {
             }
             return true;
         } catch (RuntimeException error) {
-            outputFailed = true;
             stableSinceNanos = 0;
             commandedDegrees = Double.NaN;
             setAimState(AimState.OUTPUT_FAILED);

@@ -11,36 +11,38 @@ final class Intake {
             Config.INTAKE_DIRECTION, Config.INTAKE_SECONDARY_DIRECTION
     };
 
+    private final boolean configured;
     private boolean ownsOutput;
     private boolean outputFailed;
     private double commandedPower = Double.NaN;
-    private String status = "待机";
+    private String status;
 
     Intake(DcMotorSimple primary, DcMotorSimple secondary) {
         motors = new DcMotorSimple[]{primary, secondary};
-        if (!isAvailable()) {
-            status = "请填写两台吸取马达的名称和方向";
-        }
+        configured = primary != null && secondary != null && directions[0] != null && directions[1] != null;
+        status = configured ? "待机" : "请填写两台吸取马达的名称和方向";
     }
 
     boolean isAvailable() {
-        return motors[0] != null && motors[1] != null
-                && directions[0] != null && directions[1] != null && !outputFailed;
+        return configured && !outputFailed;
+    }
+
+    static boolean isForwardPower(double power) {
+        return power > 0 && power <= 1;
     }
 
     boolean setPower(double signedPower) {
-        if (!Double.isFinite(signedPower) || Math.abs(signedPower) > 1) {
-            if (stop()) {
-                status = "吸取功率无效";
-            }
-            return false;
-        }
-
         if (signedPower == 0) {
             return stop();
         }
-
         if (!isAvailable()) {
+            stop();
+            return false;
+        }
+        if (!isForwardPower(Math.abs(signedPower))) {
+            if (stop()) {
+                status = "吸取功率无效";
+            }
             return false;
         }
 
@@ -74,7 +76,7 @@ final class Intake {
 
     boolean stop() {
         if (!ownsOutput || commandedPower == 0) {
-            return isAvailable();
+            return true;
         }
         // 即使一台的停止指令失败，也要给另一台下发零功率。
         boolean stopped = true;
@@ -91,7 +93,7 @@ final class Intake {
         if (!outputFailed) {
             status = "已停止";
         }
-        return isAvailable();
+        return stopped;
     }
 
     void addTelemetry(Telemetry telemetry) {
