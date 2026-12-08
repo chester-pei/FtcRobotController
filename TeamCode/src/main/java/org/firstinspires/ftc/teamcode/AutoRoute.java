@@ -21,25 +21,26 @@ final class AutoRoute {
     }
 
     private static final Command NO_MOTION = new Command(0, 0, 0);
-    private final double[][] waypoints = Config.AUTO_WAYPOINTS;
+    private final double[][] waypoints;
     private int nextWaypoint;
-    private boolean done;
     private String status;
 
     AutoRoute() {
-        if (waypoints != null && waypoints.length == 0) {
-            done = true;
+        double[][] configuredWaypoints = Config.AUTO_WAYPOINTS;
+        if (configuredWaypoints != null && configuredWaypoints.length == 0) {
+            waypoints = configuredWaypoints;
             status = "未配置 AUTO 路点，原地等待";
-        } else if (!settingsValid()) {
-            done = true;
+        } else if (!settingsValid(configuredWaypoints)) {
+            waypoints = new double[0][];
             status = "AUTO 路点或控制参数无效";
         } else {
+            waypoints = configuredWaypoints;
             status = "等待 Pinpoint 位姿";
         }
     }
 
     Command update(Pose2D pose) {
-        if (done) {
+        if (nextWaypoint == waypoints.length) {
             return NO_MOTION;
         }
         if (pose == null) {
@@ -47,34 +48,42 @@ final class AutoRoute {
             return NO_MOTION;
         }
 
-        double[] waypoint = waypoints[nextWaypoint];
-        double dx = waypoint[0] - pose.getX(DistanceUnit.INCH);
-        double dy = waypoint[1] - pose.getY(DistanceUnit.INCH);
-        double distance = Math.hypot(dx, dy);
-        double headingError = AngleUnit.normalizeDegrees(waypoint[2] - pose.getHeading(AngleUnit.DEGREES));
-        boolean positionReached = distance <= Config.AUTO_POSITION_TOLERANCE_INCHES;
-        if (positionReached && Math.abs(headingError) <= Config.AUTO_HEADING_TOLERANCE_DEGREES) {
-            nextWaypoint++;
-            done = nextWaypoint == waypoints.length;
-            status = done ? "AUTO 路线完成" : "到达路点 " + nextWaypoint + "，准备下一点";
-            return NO_MOTION;
+        double x = pose.getX(DistanceUnit.INCH);
+        double y = pose.getY(DistanceUnit.INCH);
+        double heading = pose.getHeading(AngleUnit.RADIANS);
+        double headingDegrees = pose.getHeading(AngleUnit.DEGREES);
+        while (nextWaypoint < waypoints.length) {
+            double[] waypoint = waypoints[nextWaypoint];
+            double dx = waypoint[0] - x;
+            double dy = waypoint[1] - y;
+            double distance = Math.hypot(dx, dy);
+            double headingError = AngleUnit.normalizeDegrees(waypoint[2] - headingDegrees);
+            boolean positionReached = distance <= Config.AUTO_POSITION_TOLERANCE_INCHES;
+            if (positionReached && Math.abs(headingError) <= Config.AUTO_HEADING_TOLERANCE_DEGREES) {
+                nextWaypoint++;
+                continue;
+            }
+
+            double cosHeading = Math.cos(heading);
+            double sinHeading = Math.sin(heading);
+            double forward = cosHeading * dx + sinHeading * dy;
+            double left = -sinHeading * dx + cosHeading * dy;
+            double max = Config.AUTO_MAX_COMMAND;
+            double scale = positionReached ? 0 : Math.min(Config.AUTO_TRANSLATION_GAIN, max / distance);
+            double turn = Range.clip(headingError * Config.AUTO_TURN_GAIN, -max, max);
+            status = "前往路点 " + (nextWaypoint + 1) + " / " + waypoints.length;
+            return new Command(forward * scale, left * scale, turn);
         }
 
-        double heading = pose.getHeading(AngleUnit.RADIANS);
-        double forward = Math.cos(heading) * dx + Math.sin(heading) * dy;
-        double left = -Math.sin(heading) * dx + Math.cos(heading) * dy;
-        double max = Config.AUTO_MAX_COMMAND;
-        double scale = positionReached ? 0 : Math.min(Config.AUTO_TRANSLATION_GAIN, max / distance);
-        double turn = Range.clip(headingError * Config.AUTO_TURN_GAIN, -max, max);
-        status = "前往路点 " + (nextWaypoint + 1) + " / " + waypoints.length;
-        return new Command(forward * scale, left * scale, turn);
+        status = "AUTO 路线完成";
+        return NO_MOTION;
     }
 
     String status() {
         return status;
     }
 
-    private boolean settingsValid() {
+    private static boolean settingsValid(double[][] waypoints) {
         if (waypoints == null || !positiveFinite(Config.AUTO_TRANSLATION_GAIN)
                 || !positiveFinite(Config.AUTO_TURN_GAIN) || !positiveFinite(Config.AUTO_MAX_COMMAND)
                 || Config.AUTO_MAX_COMMAND > 1 || !positiveFinite(Config.AUTO_POSITION_TOLERANCE_INCHES)

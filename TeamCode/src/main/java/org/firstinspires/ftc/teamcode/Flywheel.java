@@ -124,8 +124,8 @@ final class Flywheel {
         }
     }
 
-    boolean isRunningAtTarget(double rpm) {
-        return rpm > 0 && ownsOutputs && !faulted && targetRpm == rpm;
+    boolean hasFault() {
+        return faulted;
     }
 
     boolean hasReadyCalibration() {

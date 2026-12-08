@@ -98,8 +98,6 @@ public final class Config {
     static final double TURRET_SECONDARY_LEFT_POSITION = Double.NaN;
     // 【待校准】共用角度指令变化上限，单位为炮台轴的度/秒。
     static final double TURRET_DEGREES_PER_SECOND = Double.NaN;
-    // 【待校准】开局首次命令正前方后，机构从最远可用角度回正并稳定的实测时间，单位 ms。
-    static final long TURRET_STARTUP_SETTLE_MS = 0;
 
     // 【待确认】机器人硬件配置中 Gate 位置舵机的名称。
     static final String GATE_NAME = "";

@@ -72,8 +72,8 @@ final class ShotSequence {
             // 只有 Gate 关门等待结束才允许普通收球。
             double power = Config.INTAKE_POWER;
             intake.setPower(phase == Phase.IDLE && intakeHeld && Intake.isForwardPower(power) ? power : 0);
-        } else if (!flywheel.isRunningAtTarget(lockedShotRpm)) {
-            finishShot("飞轮指令失效，本次取消");
+        } else if (flywheel.hasFault()) {
+            finishShot("飞轮故障，本次取消");
         } else {
             advanceShot();
         }

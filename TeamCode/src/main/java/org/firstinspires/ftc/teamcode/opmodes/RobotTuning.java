@@ -29,13 +29,12 @@ public final class RobotTuning extends OpMode {
         if (test == Config.TuningTest.PINPOINT) {
             robot = new Robot(hardwareMap);
         }
+        robot.beginTuning(test);
     }
 
     @Override
     public void loop() {
-        // START 后才调用测试；参数和测试项目都在 Config 中设定。
-        robot.updateLocalization();
-        robot.runTuning(test);
+        robot.updateTuning(test);
         showStatus("Running selected test");
     }
 

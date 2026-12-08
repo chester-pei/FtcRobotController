@@ -27,7 +27,6 @@ public final class Robot {
     private Aim.Target aimTarget = Aim.INVALID;
     private AutoRoute autoRoute;
     private double plannedShotRpm = Double.NaN;
-    private boolean gateTestStarted;
     private boolean gateOpenTestRequested;
     private boolean stopped;
 
@@ -72,25 +71,12 @@ public final class Robot {
     }
 
     private void updateAim() {
-        TargetSelector.Point nextPoint = targetSelector.update(localization.pose(), shot.isAimPointLocked());
-        boolean pointChanged = aimPoint != nextPoint;
-        aimPoint = nextPoint;
+        aimPoint = targetSelector.update(localization.pose(), shot.isAimPointLocked());
         aimTarget = aimPoint == null ? Aim.INVALID : Aim.solve(localization.pose(), aimPoint.x, aimPoint.y,
                 Config.TURRET_FORWARD_INCHES, Config.TURRET_LEFT_INCHES);
 
-        if (!rpmLookup.isEnabled()) {
-            plannedShotRpm = Config.FLYWHEEL_MATCH_RPM;
-            return;
-        }
-
-        double nextRpm = rpmLookup.rpmForDistance(aimTarget.distanceInches);
-        double tolerance = Config.FLYWHEEL_READY_TOLERANCE_RPM;
-        double deadbandRpm = Double.isFinite(tolerance) && tolerance > 0 ? tolerance / 2 : 0;
-        // 滤掉轻微定位波动，避免因为微小转速变化不停重置到速计时。
-        if (pointChanged || !Double.isFinite(nextRpm) || !Double.isFinite(plannedShotRpm)
-                || Math.abs(nextRpm - plannedShotRpm) > deadbandRpm) {
-            plannedShotRpm = nextRpm;
-        }
+        plannedShotRpm = rpmLookup.isEnabled() ? rpmLookup.rpmForDistance(aimTarget.distanceInches)
+                : Config.FLYWHEEL_MATCH_RPM;
     }
 
     public void updateMatch(double forward, double left, double counterclockwise,
@@ -118,7 +104,8 @@ public final class Robot {
         drive.drive(command.forward, command.left, command.turn);
     }
 
-    public void runTuning(Config.TuningTest test) {
+    public void beginTuning(Config.TuningTest test) {
+        // START 下发固定位置或试验设定，也为限速扫端点发出第一条指令。
         switch (test) {
             case TURRET_PRIMARY_CENTER:
             case TURRET_SECONDARY_CENTER:
@@ -128,16 +115,11 @@ public final class Robot {
                 turret.runTuning(test);
                 break;
             case GATE_BLOCK:
+                gate.block();
+                break;
             case GATE_OPEN:
-                if (!gateTestStarted) {
-                    gateTestStarted = true;
-                    if (test == Config.TuningTest.GATE_OPEN) {
-                        gateOpenTestRequested = gate.canRelease();
-                        gate.open();
-                    } else {
-                        gate.block();
-                    }
-                }
+                gateOpenTestRequested = gate.canRelease();
+                gate.open();
                 break;
             case SCOOP_RETRACT:
                 scoop.command(false);
@@ -147,15 +129,27 @@ public final class Robot {
                 break;
             case FLYWHEEL:
                 flywheel.setTestPower(Config.FLYWHEEL_TEST_POWER);
-                flywheel.update();
                 break;
             case FLYWHEEL_PIDF:
                 flywheel.setTargetRpm(Config.FLYWHEEL_TEST_RPM);
+                break;
+            default:
+                break;
+        }
+    }
+
+    public void updateTuning(Config.TuningTest test) {
+        updateLocalization();
+        switch (test) {
+            case TURRET_MIN:
+            case TURRET_MAX:
+                turret.runTuning(test);
+                break;
+            case FLYWHEEL:
+            case FLYWHEEL_PIDF:
                 flywheel.update();
                 break;
-            case NONE:
-            case PINPOINT:
-                // 定位测试使用本轮已经更新的位姿。
+            default:
                 break;
         }
     }
