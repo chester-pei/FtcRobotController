@@ -100,9 +100,6 @@ public final class Config {
     static final double TURRET_DEGREES_PER_SECOND = Double.NaN;
     // 【待校准】开局首次命令正前方后，机构从最远可用角度回正并稳定的实测时间，单位 ms。
     static final long TURRET_STARTUP_SETTLE_MS = 0;
-    // 【待校准】正常追踪的到位估计，使用轴角指令容差与实测机构稳定时间。
-    static final double TURRET_READY_TOLERANCE_DEGREES = Double.NaN;
-    static final long TURRET_READY_DWELL_MS = 0;
 
     // 【待确认】机器人硬件配置中 Gate 位置舵机的名称。
     static final String GATE_NAME = "";
@@ -140,7 +137,7 @@ public final class Config {
     static final long GATE_CLOSE_DELAY_MS = 0;
     // 【待校准】发射时两台吸取马达共用的正转送料功率，范围 (0, 1]。NaN 沿用 INTAKE_POWER。
     static final double SHOT_FEED_POWER = Double.NaN;
-    // 【待校准】停吸取或完成短反转后等待炮台和飞轮就绪的上限，填正值，单位 ms。
+    // 【待校准】停吸取或完成短反转后等待飞轮进入转速容差的上限，填正值，单位 ms。
     static final long SHOT_READY_TIMEOUT_MS = 0;
     // 【待校准】飞轮固定/动态转速都使用实测有效射距，单位是炮台轴到目标的水平距离（英寸）。
     static final double SHOT_MIN_DISTANCE_INCHES = Double.NaN;
@@ -172,10 +169,8 @@ public final class Config {
     static final double FLYWHEEL_TEST_RPM = Double.NaN;
     // 【待校准】飞轮轴最高转速。限制闭环目标，固定功率测试实测达到此值时停止。
     static final double FLYWHEEL_MAX_RPM = Double.NaN;
-    // 【待校准】实测值可偏离目标多少 RPM，以及要持续多少 ms 才算到速。启用发射时两项都须为正。
-    // 轴速进入容差后开始计时，离开容差后重新计时。
+    // 【待校准】开 Gate 前允许实测轴速偏离目标的 RPM，填正值。进容差的那一轮即可开门。
     static final double FLYWHEEL_READY_TOLERANCE_RPM = Double.NaN;
-    static final int FLYWHEEL_READY_DWELL_MS = 200;
 
     // 【待校准】共轴软件环使用一组 new PIDFCoefficients(p, i, d, f)，调试和比赛共用。
     // 输入用轴速 RPM，时间用秒，输出为两台马达共用的 0 到 1 功率。

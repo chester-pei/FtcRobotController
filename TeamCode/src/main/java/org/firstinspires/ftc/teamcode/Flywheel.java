@@ -16,7 +16,7 @@ final class Flywheel {
     private final boolean validGains;
     private final boolean configured;
     private final boolean readyCheckEnabled = Double.isFinite(Config.FLYWHEEL_READY_TOLERANCE_RPM)
-            && Config.FLYWHEEL_READY_TOLERANCE_RPM > 0 && Config.FLYWHEEL_READY_DWELL_MS > 0;
+            && Config.FLYWHEEL_READY_TOLERANCE_RPM > 0;
 
     private String status;
     private boolean ownsOutputs;
@@ -28,8 +28,6 @@ final class Flywheel {
     private double integralPower;
     private double previousRpm;
     private long previousSampleNanos;
-    private boolean ready;
-    private long withinToleranceSinceNanos;
 
     Flywheel(DcMotorEx primary, DcMotorEx secondary) {
         this.primary = primary;
@@ -68,7 +66,6 @@ final class Flywheel {
 
         targetRpm = rpm;
         testPower = 0;
-        resetReady();
         status = "共轴速度闭环";
     }
 
@@ -80,7 +77,6 @@ final class Flywheel {
 
         targetRpm = 0;
         testPower = power;
-        resetReady();
         status = "固定功率测试";
     }
 
@@ -118,7 +114,6 @@ final class Flywheel {
 
             long now = System.nanoTime();
             writePower(calculatePower(now));
-            updateReady(now);
         } catch (RuntimeException error) {
             shaftRpm = Double.NaN;
             status = "飞轮：" + error.getMessage();
@@ -138,7 +133,8 @@ final class Flywheel {
     }
 
     boolean isReady() {
-        return ready;
+        return readyCheckEnabled && targetRpm > 0 && shaftRpm > 0
+                && Math.abs(shaftRpm - targetRpm) <= Config.FLYWHEEL_READY_TOLERANCE_RPM;
     }
 
     void stop() {
@@ -150,7 +146,6 @@ final class Flywheel {
         testPower = 0;
         integralPower = 0;
         previousSampleNanos = 0;
-        resetReady();
         status = stopStatus;
         if (!ownsOutputs) {
             return;
@@ -172,7 +167,7 @@ final class Flywheel {
         telemetry.addData("两台马达共用功率", "%.3f", commandedPower);
         if (testPower == 0) {
             telemetry.addData("飞轮轴目标/误差 (RPM)", "%.1f / %.1f", targetRpm, targetRpm - shaftRpm);
-            telemetry.addData("飞轮轴到速", readyCheckEnabled ? (ready ? "是" : "否") : "未配置");
+            telemetry.addData("飞轮轴到速", readyCheckEnabled ? (isReady() ? "是" : "否") : "未配置");
         }
         telemetry.addData("飞轮轴 PIDF", validGains ? pidf : "未填写或无效");
     }
@@ -232,24 +227,6 @@ final class Flywheel {
             return "两台飞轮马达指向同一个电机端口";
         }
         return null;
-    }
-
-    private void updateReady(long now) {
-        if (!readyCheckEnabled || shaftRpm <= 0
-                || Math.abs(shaftRpm - targetRpm) > Config.FLYWHEEL_READY_TOLERANCE_RPM) {
-            resetReady();
-            return;
-        }
-
-        if (withinToleranceSinceNanos == 0) {
-            withinToleranceSinceNanos = now;
-        }
-        ready = (now - withinToleranceSinceNanos) / 1_000_000L >= Config.FLYWHEEL_READY_DWELL_MS;
-    }
-
-    private void resetReady() {
-        ready = false;
-        withinToleranceSinceNanos = 0;
     }
 
     private static void configureMotor(DcMotorEx motor, DcMotorSimple.Direction direction) {

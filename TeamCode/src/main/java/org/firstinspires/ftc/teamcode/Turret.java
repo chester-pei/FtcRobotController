@@ -12,10 +12,8 @@ final class Turret {
         FORWARD_LOCKED("炮台回正固定"),
         INVALID_TARGET("定位或瞄准目标无效"),
         OUT_OF_RANGE("目标角超出炮台机械范围"),
-        READY_NOT_CONFIGURED("请标定炮台到位容差与稳定时间"),
         OUTPUT_FAILED("炮台舵机输出失败"),
-        SETTLING("炮台正在对准"),
-        READY_ESTIMATED("炮台估计已到位");
+        TRACKING("炮台自动跟踪");
 
         final String description;
 
@@ -24,7 +22,7 @@ final class Turret {
         }
 
         boolean isTracking() {
-            return this == SETTLING || this == READY_ESTIMATED;
+            return this == TRACKING;
         }
     }
 
@@ -38,8 +36,6 @@ final class Turret {
     private double primaryPosition = Double.NaN;
     private double secondaryPosition = Double.NaN;
     private long lastUpdateNanos;
-    private long stableSinceNanos;
-    private double stableTargetDegrees = Double.NaN;
     private String status = "等待炮台指令";
 
     Turret(Servo primary, Servo secondary) {
@@ -54,14 +50,12 @@ final class Turret {
         }
         mode = Mode.AUTO;
         startupCommandNanos = 0;
-        stableSinceNanos = 0;
         setAimState(pairConfigured ? AimState.STARTUP_CENTERING : AimState.NOT_CONFIGURED);
     }
 
     void updateMatch(boolean toggleFrontLock, double targetDegrees) {
         if (toggleFrontLock) {
             mode = mode == Mode.AUTO ? Mode.FORWARD_LOCK : Mode.AUTO;
-            stableSinceNanos = 0;
         }
         if (!pairConfigured || aimState == AimState.OUTPUT_FAILED) {
             return;
@@ -80,10 +74,8 @@ final class Turret {
         } else if (targetDegrees < Config.TURRET_RIGHT_DEGREES || targetDegrees > Config.TURRET_LEFT_DEGREES) {
             holdPosition(AimState.OUT_OF_RANGE, now);
         } else {
+            setAimState(AimState.TRACKING);
             moveToward(targetDegrees, now);
-            if (aimState != AimState.OUTPUT_FAILED) {
-                updateEstimatedReadiness(targetDegrees, now);
-            }
         }
     }
 
@@ -181,7 +173,6 @@ final class Turret {
     }
 
     private void holdPosition(AimState state, long now) {
-        stableSinceNanos = 0;
         lastUpdateNanos = now;
         setAimState(state);
     }
@@ -211,27 +202,6 @@ final class Turret {
         // 回正等待时间不计入自动跟踪的第一步转动。
         lastUpdateNanos = now;
         return true;
-    }
-
-    private void updateEstimatedReadiness(double targetDegrees, long now) {
-        double tolerance = Config.TURRET_READY_TOLERANCE_DEGREES;
-        if (!Double.isFinite(tolerance) || tolerance <= 0 || Config.TURRET_READY_DWELL_MS <= 0) {
-            setAimState(AimState.READY_NOT_CONFIGURED);
-            return;
-        }
-
-        // 位置舵机没有轴角反馈。指令进入容差后还要给机构留实测稳定时间。
-        if (Math.abs(commandedDegrees - targetDegrees) > tolerance) {
-            stableSinceNanos = 0;
-            setAimState(AimState.SETTLING);
-            return;
-        }
-        if (stableSinceNanos == 0 || Math.abs(targetDegrees - stableTargetDegrees) > tolerance) {
-            stableSinceNanos = now;
-            stableTargetDegrees = targetDegrees;
-        }
-        boolean ready = (now - stableSinceNanos) / 1_000_000L >= Config.TURRET_READY_DWELL_MS;
-        setAimState(ready ? AimState.READY_ESTIMATED : AimState.SETTLING);
     }
 
     private void moveToward(double targetDegrees, long now) {
@@ -280,7 +250,6 @@ final class Turret {
             }
             return true;
         } catch (RuntimeException error) {
-            stableSinceNanos = 0;
             commandedDegrees = Double.NaN;
             setAimState(AimState.OUTPUT_FAILED);
             status += (servo == primary ? "（主）" : "（辅助）") + "：" + error.getMessage();

@@ -5,7 +5,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 /** 协调比赛期间的飞轮预热、吸取和一次定时放球动作。 */
 final class ShotSequence {
     private enum Phase {
-        INACTIVE, IDLE, PREPARING, REVERSING, WAITING_READY, OPENING_GATE, FEEDING, CLOSING_GATE, GATE_FAULT
+        INACTIVE, IDLE, REVERSING, WAITING_SPEED, OPENING_GATE, FEEDING, CLOSING_GATE, GATE_FAULT
     }
 
     private static final long NANOS_PER_MILLISECOND = 1_000_000L;
@@ -60,38 +60,22 @@ final class ShotSequence {
             enter(Phase.IDLE, "已等待 Gate 关门，可收球");
         }
         preheatRequested |= shootPressedEdge;
-        boolean shotRequested = shootPressedEdge && phase == Phase.IDLE;
-        boolean shooting = phase != Phase.IDLE && phase != Phase.CLOSING_GATE;
-        double shotRpm = Double.isFinite(lockedShotRpm) ? lockedShotRpm : plannedRpm;
-        // 收球和预热时不跑发射联锁。只有新请求或正在发射时才检查。
-        String shotIssue = shooting || (shotRequested && Config.SHOOTING_ENABLED)
-                ? shotIssue(target, turretAim, shotRpm) : null;
-        if (shotRequested) {
-            beginShot(shotIssue);
-            shooting = phase == Phase.PREPARING;
+        if (shootPressedEdge && phase == Phase.IDLE) {
+            beginShot(plannedRpm, target, turretAim);
         }
 
-        if (shooting && shotIssue != null) {
-            finishShot(shotIssue + "，本次取消");
-            if (phase != Phase.GATE_FAULT) {
-                flywheel.setTargetRpm(preheatRpm(plannedRpm));
-                flywheel.update();
-            }
-            return;
-        }
-
-        flywheel.setTargetRpm(shooting ? shotRpm : preheatRpm(plannedRpm));
+        boolean shooting = isAimPointLocked();
+        flywheel.setTargetRpm(shooting ? lockedShotRpm : preheatRpm(plannedRpm));
         flywheel.update();
 
         if (!shooting) {
-            // 只有 Gate 已关好才会进入 IDLE，吸取子系统管理两路输出和停机。
+            // 只有 Gate 关门等待结束才允许普通收球。
             double power = Config.INTAKE_POWER;
             intake.setPower(phase == Phase.IDLE && intakeHeld && Intake.isForwardPower(power) ? power : 0);
-        } else if (!flywheel.isRunningAtTarget(shotRpm)) {
-            finishShot("飞轮无法维持发射指令，本次取消");
+        } else if (!flywheel.isRunningAtTarget(lockedShotRpm)) {
+            finishShot("飞轮指令失效，本次取消");
         } else {
-            // 这里已确认本轮飞轮指令有效，后续直接看测得的到速状态。
-            advanceShot(shotRpm, turretAim == Turret.AimState.READY_ESTIMATED);
+            advanceShot();
         }
     }
 
@@ -112,7 +96,8 @@ final class ShotSequence {
     }
 
     boolean isAimPointLocked() {
-        return phase == Phase.OPENING_GATE || phase == Phase.FEEDING;
+        return phase == Phase.REVERSING || phase == Phase.WAITING_SPEED
+                || phase == Phase.OPENING_GATE || phase == Phase.FEEDING;
     }
 
     void addTelemetry(Telemetry telemetry) {
@@ -129,13 +114,14 @@ final class ShotSequence {
                 Config.GATE_OPEN_DELAY_MS, Config.SHOT_FEED_MS, Config.GATE_CLOSE_DELAY_MS);
     }
 
-    private void beginShot(String shotIssue) {
+    private void beginShot(double rpm, Aim.Target target, Turret.AimState turretAim) {
         if (!Config.SHOOTING_ENABLED) {
             status = "发射尚未启用";
             return;
         }
-        if (shotIssue != null) {
-            status = shotIssue + "，本次取消";
+        String issue = shotIssue(target, turretAim, rpm);
+        if (issue != null) {
+            status = issue + "，本次取消";
             return;
         }
         if (!timingConfigured || !flywheel.hasReadyCalibration()
@@ -148,47 +134,37 @@ final class ShotSequence {
             finishShot("未能确认停吸取，本次取消");
             return;
         }
-        enter(Phase.PREPARING, "已停吸取");
+        // 受理时锁定目标和转速，短反转或等转速时也沿用本次计划。
+        lockedShotRpm = rpm;
+        if (Config.INTAKE_REVERSE_MS > 0) {
+            if (intake.setPower(-Config.INTAKE_REVERSE_POWER)) {
+                enter(Phase.REVERSING, "吸取短反转");
+            } else {
+                finishShot("吸取反转失败，本次取消");
+            }
+        } else {
+            enter(Phase.WAITING_SPEED, "等待飞轮达到发射转速");
+        }
     }
 
-    private void advanceShot(double shotRpm, boolean turretReady) {
-        if (isAimPointLocked() && !turretReady) {
-            String action = phase == Phase.OPENING_GATE ? "开门后" : "送料时";
-            finishShot(action + "炮台失去稳定，本次取消");
-            return;
-        }
-
+    private void advanceShot() {
         switch (phase) {
-            case PREPARING:
-                if (Config.INTAKE_REVERSE_MS > 0) {
-                    if (!intake.setPower(-Config.INTAKE_REVERSE_POWER)) {
-                        finishShot("吸取反转失败，本次取消");
-                        return;
-                    }
-                    enter(Phase.REVERSING, "吸取反转");
-                } else {
-                    enter(Phase.WAITING_READY, "等待炮台和飞轮就绪");
-                    openWhenReady(shotRpm, turretReady);
-                }
-                break;
             case REVERSING:
                 if (phaseElapsed(Config.INTAKE_REVERSE_MS)) {
                     if (intake.stop()) {
-                        // 下一轮使用停反转后重新读取的瞄准状态和转速。
-                        enter(Phase.WAITING_READY, "等待炮台和飞轮就绪");
+                        enter(Phase.WAITING_SPEED, "等待飞轮达到发射转速");
+                        openWhenAtSpeed();
                     } else {
                         finishShot("反转后停吸取失败，本次取消");
                     }
                 }
                 break;
-            case WAITING_READY:
-                openWhenReady(shotRpm, turretReady);
+            case WAITING_SPEED:
+                openWhenAtSpeed();
                 break;
             case OPENING_GATE:
-                // 开门期间每轮复检，延时结束的那一轮也要满足条件。
-                if (!flywheel.isReady()) {
-                    finishShot("开门后飞轮轴速失去到速状态，本次取消");
-                } else if (phaseElapsed(Config.GATE_OPEN_DELAY_MS)) {
+                // 只等 Gate 的机械行程，随后启动双吸取送料。
+                if (phaseElapsed(Config.GATE_OPEN_DELAY_MS)) {
                     if (intake.setPower(feedPower())) {
                         enter(Phase.FEEDING, "Gate 开门等待结束，正转送料");
                     } else {
@@ -209,19 +185,16 @@ final class ShotSequence {
         }
     }
 
-    private void openWhenReady(double shotRpm, boolean turretReady) {
-        String waitingFor = turretReady ? "飞轮实测到速" : "炮台估计到位";
-        if (phaseElapsed(Config.SHOT_READY_TIMEOUT_MS)) {
-            finishShot("等待" + waitingFor + "超时，本次取消");
-        } else if (!turretReady || !flywheel.isReady()) {
-            status = "等待" + waitingFor;
-        } else if (gate.open()) {
-            // Gate 开始转动后锁住本次转速。炮台继续跟踪同一个场地目标。
-            lockedShotRpm = shotRpm;
-            enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
-        } else {
-            gate.block();
-            failGate("Gate 放球失败，请重新初始化");
+    private void openWhenAtSpeed() {
+        if (flywheel.isReady()) {
+            if (gate.open()) {
+                enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
+            } else {
+                gate.block();
+                failGate("Gate 放球失败，请重新初始化");
+            }
+        } else if (phaseElapsed(Config.SHOT_READY_TIMEOUT_MS)) {
+            finishShot("等待飞轮到速超时，本次取消");
         }
     }
 
