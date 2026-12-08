@@ -38,33 +38,34 @@ final class Flywheel {
         status = configured ? "待启动" : "请配置两台飞轮马达、方向、轴每圈编码器计数和转速上限";
     }
 
-    // 仅检查目标能否执行。ShotSequence 可以在停止吸取前调用。
-    String targetIssue(double rpm) {
+    String trySetTargetRpm(double rpm) {
         if (!configured) {
             return status;
         }
         if (!(rpm > 0 && rpm <= Config.FLYWHEEL_MAX_RPM)) {
             return "飞轮目标转速须为正且不超过上限";
         }
-        return validGains ? null : "请配置飞轮轴 PIDF";
+        if (!validGains) {
+            return "请配置飞轮轴 PIDF";
+        }
+        targetRpm = rpm;
+        status = "共轴速度闭环";
+        return null;
+    }
+
+    double targetRpm() {
+        return targetRpm;
     }
 
     void setTargetRpm(double rpm) {
         if (rpm == 0) {
             stop();
-            return;
+        } else if (rpm != targetRpm) {
+            String issue = trySetTargetRpm(rpm);
+            if (issue != null) {
+                stop(issue);
+            }
         }
-        if (rpm == targetRpm) {
-            return;
-        }
-        String issue = targetIssue(rpm);
-        if (issue != null) {
-            stop(issue);
-            return;
-        }
-
-        targetRpm = rpm;
-        status = "共轴速度闭环";
     }
 
     void update() {

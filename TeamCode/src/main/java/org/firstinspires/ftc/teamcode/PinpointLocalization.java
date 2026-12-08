@@ -47,21 +47,6 @@ public final class PinpointLocalization {
     private boolean startPoseApplied;
     private String status;
 
-    public PinpointLocalization(
-            HardwareMap hardwareMap,
-            String name,
-            double xPodOffsetMm,
-            double yPodOffsetMm,
-            double ticksPerMm,
-            GoBildaPinpointDriver.EncoderDirection xDirection,
-            GoBildaPinpointDriver.EncoderDirection yDirection,
-            Pose2D startPose,
-            boolean initializeFieldPose
-    ) {
-        this(hardwareMap, name, xPodOffsetMm, yPodOffsetMm, ticksPerMm, xDirection, yDirection, startPose,
-                initializeFieldPose ? Startup.FIXED_START : Startup.READ_ONLY);
-    }
-
     PinpointLocalization(HardwareMap hardwareMap, String name, double xPodOffsetMm, double yPodOffsetMm,
                          double ticksPerMm, GoBildaPinpointDriver.EncoderDirection xDirection,
                          GoBildaPinpointDriver.EncoderDirection yDirection, Pose2D startPose, Startup startup) {

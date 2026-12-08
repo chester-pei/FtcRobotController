@@ -18,22 +18,16 @@ final class Gate {
         status = blockConfigured ? "等待挡球指令" : "请配置 Gate 舵机及挡球位";
     }
 
-    boolean canBlock() {
-        return blockConfigured;
-    }
-
     boolean canRelease() {
         return releaseConfigured;
     }
 
-    boolean isBlockingCommanded() {
-        return commandedPosition == Config.GATE_BLOCK_POSITION;
-    }
-
-    void block() {
-        if (blockConfigured) {
-            command(Config.GATE_BLOCK_POSITION, "挡球");
+    boolean block() {
+        if (!blockConfigured) {
+            return false;
         }
+        command(Config.GATE_BLOCK_POSITION, "挡球");
+        return true;
     }
 
     void open() {

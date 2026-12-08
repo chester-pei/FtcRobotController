@@ -17,12 +17,11 @@ final class ShotSequence {
     private final double maxRange = Config.SHOT_MAX_DISTANCE_INCHES;
     private final boolean rangeConfigured = Double.isFinite(minRange) && Double.isFinite(maxRange)
             && minRange > 0 && minRange < maxRange;
-    private final boolean timingConfigured = validShotConfiguration();
-    private final double collectPower = Intake.isForwardPower(Config.INTAKE_POWER) ? Config.INTAKE_POWER : 0;
+    private final boolean timingConfigured = Config.SHOT_READY_TIMEOUT_MS > 0
+            && Config.GATE_OPEN_DELAY_MS > 0 && Config.SHOT_FEED_MS > 0;
 
     private Phase phase = Phase.INACTIVE;
     private long phaseStartedNanos;
-    private double lockedShotRpm = Double.NaN;
     private boolean preheatRequested;
     private String status = "未启动";
 
@@ -36,12 +35,12 @@ final class ShotSequence {
         if (phase != Phase.INACTIVE) {
             return;
         }
-        if (!gate.canBlock()) {
-            status = "请配置 Gate 舵机及挡球位";
+        // 如果首次关门写入抛出异常，STOP 仍会尝试关门。
+        phase = Phase.CLOSING_GATE;
+        if (!gate.block()) {
+            enter(Phase.INACTIVE, gate.status());
             return;
         }
-        phase = Phase.CLOSING_GATE;
-        gate.block();
         enter(Phase.CLOSING_GATE, Config.GATE_CLOSE_DELAY_MS > 0
                 ? "等待 Gate 关到挡球位" : "请标定 Gate 关门等待时间");
     }
@@ -60,21 +59,16 @@ final class ShotSequence {
             beginShot(plannedRpm, target, turretAim);
         }
 
-        boolean shooting = isAimPointLocked();
+        if (isAimPointLocked()) {
+            flywheel.update();
+            advanceShot();
+            return;
+        }
         if (preheatRequested) {
-            // 发射时沿用受理时设定的 RPM。第一次按 A 前不读取飞轮编码器。
-            if (!shooting) {
-                flywheel.setTargetRpm(preheatRpm(plannedRpm));
-            }
+            flywheel.setTargetRpm(preheatRpm(plannedRpm));
             flywheel.update();
         }
-
-        if (!shooting) {
-            // 只有 Gate 关门等待结束才允许普通收球。
-            intake.setPower(phase == Phase.IDLE && intakeHeld ? collectPower : 0);
-        } else {
-            advanceShot();
-        }
+        intake.collect(phase == Phase.IDLE && intakeHeld);
     }
 
     void stop() {
@@ -85,7 +79,6 @@ final class ShotSequence {
             status = "已结束";
             preheatRequested = false;
             phase = Phase.INACTIVE;
-            lockedShotRpm = Double.NaN;
         }
     }
 
@@ -101,8 +94,8 @@ final class ShotSequence {
         telemetry.addData("实测有效射距 (in)", "%.1f 至 %.1f",
                 Config.SHOT_MIN_DISTANCE_INCHES, Config.SHOT_MAX_DISTANCE_INCHES);
         telemetry.addData("飞轮预热已请求", preheatRequested);
-        if (Double.isFinite(lockedShotRpm)) {
-            telemetry.addData("本次锁定转速 (RPM)", "%.0f", lockedShotRpm);
+        if (isAimPointLocked()) {
+            telemetry.addData("本次锁定转速 (RPM)", "%.0f", flywheel.targetRpm());
         }
         telemetry.addData("开门等待 / 送料 / 关门等待 (ms)", "%d / %d / %d",
                 Config.GATE_OPEN_DELAY_MS, Config.SHOT_FEED_MS, Config.GATE_CLOSE_DELAY_MS);
@@ -113,30 +106,30 @@ final class ShotSequence {
             status = "发射尚未启用";
             return;
         }
-        String issue = shotIssue(target, turretAim, rpm);
-        if (issue != null) {
-            status = issue + "，本次取消";
+        if (!turretAim.isTracking()) {
+            status = turretAim.description;
             return;
         }
-        if (!timingConfigured || !flywheel.hasReadyCalibration()
-                || !gate.canRelease() || !intake.isAvailable()) {
+        if (!rangeConfigured || !(target.distanceInches >= minRange && target.distanceInches <= maxRange)) {
+            status = rangeConfigured ? "目标距离超出实测射距" : "请配置实测有效射距";
+            return;
+        }
+        if (!timingConfigured || !flywheel.hasReadyCalibration() || !gate.canRelease() || !intake.canFeed()) {
             status = "请校准发射参数、吸取和 Gate";
             return;
         }
 
-        if (!intake.stop()) {
-            finishShot("未能确认停吸取，本次取消");
+        String issue = flywheel.trySetTargetRpm(rpm);
+        if (issue != null) {
+            status = issue;
             return;
         }
-        // 受理时锁定目标和转速，短反转或等转速时也沿用本次计划。
-        lockedShotRpm = rpm;
-        flywheel.setTargetRpm(rpm);
+        intake.stopForShot();
+
+        // 接受后由发射阶段锁定当前目标，飞轮沿用刚设定的 RPM。
         if (Config.INTAKE_REVERSE_MS > 0) {
-            if (intake.setPower(-Config.INTAKE_REVERSE_POWER)) {
-                enter(Phase.REVERSING, "吸取短反转");
-            } else {
-                finishShot("吸取反转失败，本次取消");
-            }
+            intake.reverseForShot();
+            enter(Phase.REVERSING, "吸取短反转");
         } else {
             enter(Phase.WAITING_SPEED, "等待飞轮达到发射转速");
         }
@@ -146,12 +139,9 @@ final class ShotSequence {
         switch (phase) {
             case REVERSING:
                 if (phaseElapsed(Config.INTAKE_REVERSE_MS)) {
-                    if (intake.stop()) {
-                        enter(Phase.WAITING_SPEED, "等待飞轮达到发射转速");
-                        openWhenAtSpeed();
-                    } else {
-                        finishShot("反转后停吸取失败，本次取消");
-                    }
+                    intake.stopForShot();
+                    enter(Phase.WAITING_SPEED, "等待飞轮达到发射转速");
+                    openWhenAtSpeed();
                 }
                 break;
             case WAITING_SPEED:
@@ -160,16 +150,15 @@ final class ShotSequence {
             case OPENING_GATE:
                 // 只等 Gate 的机械行程，随后启动双吸取送料。
                 if (phaseElapsed(Config.GATE_OPEN_DELAY_MS)) {
-                    if (intake.setPower(feedPower())) {
-                        enter(Phase.FEEDING, "Gate 开门等待结束，正转送料");
-                    } else {
-                        finishShot("送料启动失败，本次取消");
-                    }
+                    intake.feed();
+                    enter(Phase.FEEDING, "Gate 开门等待结束，正转送料");
                 }
                 break;
             case FEEDING:
                 if (phaseElapsed(Config.SHOT_FEED_MS)) {
-                    finishShot("送料结束，等待 Gate 关门");
+                    intake.stopForShot();
+                    gate.block();
+                    enter(Phase.CLOSING_GATE, "送料结束，等待 Gate 关门");
                 }
                 break;
             case CLOSING_GATE:
@@ -184,29 +173,7 @@ final class ShotSequence {
             gate.open();
             enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
         } else if (phaseElapsed(Config.SHOT_READY_TIMEOUT_MS)) {
-            finishShot("等待飞轮到速超时，本次取消");
-        }
-    }
-
-    private String shotIssue(Aim.Target target, Turret.AimState turretAim, double rpm) {
-        // Robot 已用同一轮目标计算炮台状态，直接复用这个判断。
-        if (!turretAim.isTracking()) {
-            return turretAim.description;
-        }
-        if (!rangeConfigured || !(target.distanceInches >= minRange && target.distanceInches <= maxRange)) {
-            return rangeConfigured ? "目标距离超出实测射距" : "请配置实测有效射距";
-        }
-        return flywheel.targetIssue(rpm);
-    }
-
-    private void finishShot(String message) {
-        lockedShotRpm = Double.NaN;
-        intake.stop();
-        if (gate.isBlockingCommanded()) {
-            enter(Phase.IDLE, message);
-        } else {
-            gate.block();
-            enter(Phase.CLOSING_GATE, message);
+            enter(Phase.IDLE, "等待飞轮到速超时，本次取消");
         }
     }
 
@@ -224,17 +191,5 @@ final class ShotSequence {
         double rpm = Double.isNaN(Config.FLYWHEEL_PREHEAT_RPM)
                 ? plannedRpm : Config.FLYWHEEL_PREHEAT_RPM;
         return Double.isNaN(rpm) ? 0 : rpm;
-    }
-
-    private static boolean validShotConfiguration() {
-        return Config.SHOT_READY_TIMEOUT_MS > 0
-                && Config.GATE_OPEN_DELAY_MS > 0 && Config.SHOT_FEED_MS > 0
-                && Intake.isForwardPower(feedPower())
-                && (Config.INTAKE_REVERSE_MS == 0
-                || (Config.INTAKE_REVERSE_MS > 0 && Intake.isForwardPower(Config.INTAKE_REVERSE_POWER)));
-    }
-
-    private static double feedPower() {
-        return Double.isNaN(Config.SHOT_FEED_POWER) ? Config.INTAKE_POWER : Config.SHOT_FEED_POWER;
     }
 }

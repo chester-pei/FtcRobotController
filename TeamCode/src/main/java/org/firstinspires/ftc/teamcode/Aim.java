@@ -25,16 +25,6 @@ public final class Aim {
      * 偏移从 Pinpoint 跟踪点量到炮台轴心，单位为英寸，沿车体向前和向左为正。
      * 返回相对车头的角度，逆时针为正；位姿无效或目标与轴心重合时返回 NaN。
      */
-    public static double targetDegrees(
-            Pose2D pose,
-            double targetXInches,
-            double targetYInches,
-            double turretForwardInches,
-            double turretLeftInches
-    ) {
-        return solve(pose, targetXInches, targetYInches, turretForwardInches, turretLeftInches).degrees;
-    }
-
     static Target solve(
             Pose2D pose,
             double targetXInches,

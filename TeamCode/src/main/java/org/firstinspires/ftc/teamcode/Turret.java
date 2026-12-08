@@ -97,10 +97,7 @@ final class Turret {
             return;
         }
         status = useSecondary ? "辅助舵机正前方测试" : "主舵机正前方测试";
-        double lastPosition = useSecondary ? secondaryPosition : primaryPosition;
-        if (lastPosition != center) {
-            writeServoPosition(servo, center);
-        }
+        writeServoPosition(servo, center);
     }
 
     private void tuneCenter() {
@@ -110,9 +107,7 @@ final class Turret {
             return;
         }
         status = "双舵机正前方测试";
-        if (!Double.isFinite(commandedDegrees)) {
-            writePair(0);
-        }
+        writePair(0);
     }
 
     private void tuneLimit(boolean leftLimit) {

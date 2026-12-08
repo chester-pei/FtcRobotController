@@ -11,6 +11,12 @@ final class Intake {
             Config.INTAKE_DIRECTION, Config.INTAKE_SECONDARY_DIRECTION
     };
 
+    private final double collectPower = validPower(Config.INTAKE_POWER) ? Config.INTAKE_POWER : 0;
+    private final double feedPower = Double.isNaN(Config.SHOT_FEED_POWER)
+            ? Config.INTAKE_POWER : Config.SHOT_FEED_POWER;
+    private final boolean shotPowerConfigured = validPower(feedPower)
+            && (Config.INTAKE_REVERSE_MS == 0
+            || (Config.INTAKE_REVERSE_MS > 0 && validPower(Config.INTAKE_REVERSE_POWER)));
     private final boolean configured;
     private boolean ownsOutput;
     private boolean outputFailed;
@@ -23,26 +29,28 @@ final class Intake {
         status = configured ? "待机" : "请填写两台吸取马达的名称和方向";
     }
 
-    boolean isAvailable() {
-        return configured && !outputFailed;
+    boolean canFeed() {
+        return configured && !outputFailed && shotPowerConfigured;
     }
 
-    static boolean isForwardPower(double power) {
-        return power > 0 && power <= 1;
+    void collect(boolean requested) {
+        if (requested && configured && !outputFailed && collectPower > 0) {
+            move(collectPower);
+        } else {
+            stop();
+        }
     }
 
-    boolean setPower(double signedPower) {
-        if (signedPower == 0) {
-            return stop();
-        }
-        boolean available = isAvailable();
-        if (!available || !isForwardPower(Math.abs(signedPower))) {
-            if (stop() && available) {
-                status = "吸取功率无效";
-            }
-            return false;
-        }
+    void reverseForShot() {
+        move(-Config.INTAKE_REVERSE_POWER);
+    }
 
+    void feed() {
+        move(feedPower);
+    }
+
+    // 发射状态机在受理请求时检查送料及短反转的配置。
+    private void move(double signedPower) {
         if (!ownsOutput) {
             ownsOutput = true;
             for (int i = 0; i < motors.length; i++) {
@@ -60,7 +68,12 @@ final class Intake {
             commandedPower = signedPower;
             status = "运行";
         }
-        return true;
+    }
+
+    void stopForShot() {
+        if (!stop()) {
+            throw new IllegalStateException(status);
+        }
     }
 
     boolean stop() {
@@ -83,6 +96,10 @@ final class Intake {
             status = "已停止";
         }
         return stopped;
+    }
+
+    private static boolean validPower(double power) {
+        return power > 0 && power <= 1;
     }
 
     void addTelemetry(Telemetry telemetry) {

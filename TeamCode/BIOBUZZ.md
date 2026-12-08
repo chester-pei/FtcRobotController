@@ -34,7 +34,7 @@ Pinpoint 起始位姿在 `BIOBUZZ TeleOp` 的 INIT 阶段校准并检查。Robot
 ## 半场选点与 AUTO
 
 - 在场地坐标系中选 `TARGET_SWITCH_AXIS` 的 `X` 或 `Y`，设置 `TARGET_SWITCH_BOUNDARY_INCHES`。低坐标半场用 `TARGET_X_INCHES` / `TARGET_Y_INCHES`，高坐标半场用 `TARGET_HIGH_X_INCHES` / `TARGET_HIGH_Y_INCHES`。`TARGET_SWITCH_HYSTERESIS_INCHES` 可用于减轻临界线附近来回切换。选点依据是 Pinpoint 的车身位置。遥测显示当前目标及是否锁定。
-- 发射请求受理后锁定目标坐标和 RPM。炮台继续按实时位姿跟踪该坐标，送料结束后恢复半场切换。
+- 发射请求受理时一次性校验送料功率和本次 RPM，随后锁定目标坐标和 RPM。炮台继续按实时位姿跟踪该坐标，本次发射结束后恢复半场切换。
 - `AUTO_WAYPOINTS` 按行填写 `{场地 X 英寸, 场地 Y 英寸, 车头航向度}`，航向以场地 X 正向为零、逆时针为正。AUTO 从 `START_*` 建立场地基准，按照路点顺序控制底盘。到达中间点时同一轮计算下一点的底盘指令。路点为空时原地等待。途中失去位姿会停车等待。到达最后一个路点或停止 AUTO 时停车。
 - 连续比赛用 `BIOBUZZ Auto` 后预选的 `BIOBUZZ TeleOp AUTO`。INIT 确认同一 Pinpoint 并预览位姿。START 读取新位姿，按记录时效和交接容差核对 AUTO 的结束位姿。交接失败时遥测提示，定位相关的自动发射保持停用。单独练习选择 `BIOBUZZ TeleOp`，从按 `START_*` 摆好的位置初始化。
 
@@ -51,8 +51,8 @@ TeamCode 用主马达编码器测轴速，在每轮循环计算一次 PIDF。两
 TeleOp 开局先下发 Gate 挡球指令。关门延时结束后可按住左肩键收球。第一次按 A 启动飞轮预热。空闲时按 A 也会请求一次放球。请求受理时检查 Pinpoint 目标、炮台自动跟踪状态、实测射距、目标 RPM 和机构配置。受理后锁定本次目标和转速。
 
 1. 停止两台吸取马达。配置了短反转时，执行短反转后停下。
-2. 飞轮实测轴速第一次进入容差的那一轮立即命令 Gate 打开。炮台追踪按自己的速度运行。飞轮未到速时最多等到 `SHOT_READY_TIMEOUT_MS`。
+2. 飞轮实测轴速第一次进入容差的那一轮立即命令 Gate 打开。炮台追踪按自己的速度运行。飞轮未到速时最多等到 `SHOT_READY_TIMEOUT_MS`。超时直接回到空闲，Gate 保持挡球位。
 3. 等完 `GATE_OPEN_DELAY_MS` 后，两台吸取一起正转。开门和送料阶段按时间推进。临时丢失目标、炮台位置变化或轴速波动仍继续本次周期。
 4. `SHOT_FEED_MS` 结束时先停送料，再关 Gate。等完 `GATE_CLOSE_DELAY_MS` 后，若仍按住左肩键就恢复收球。飞轮回到预热转速。
 
-遥测显示当前阶段、锁定目标和实测 RPM。执行器运行异常由 FTC SDK 报告并结束当前 OpMode。STOP 先停吸取和飞轮，再下发挡球位。一次请求对应一次定时送料，实车测试时核对 Gate 开门时间和一次窗口的实际出球颗数。
+遥测显示当前阶段、锁定目标和实测 RPM。送料结束时若吸取未能停下，由 FTC SDK 报告异常并执行 STOP，按停吸取、停飞轮、关 Gate 的顺序清理。STOP 先停吸取和飞轮，再下发挡球位。一次请求对应一次定时送料，实车测试时核对 Gate 开门时间和一次窗口的实际出球颗数。
