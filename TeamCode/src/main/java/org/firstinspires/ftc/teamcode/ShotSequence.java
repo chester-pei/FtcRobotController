@@ -5,7 +5,21 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 /** 协调比赛期间的飞轮预热、吸取和一次定时放球动作。 */
 final class ShotSequence {
     private enum Phase {
-        INACTIVE, IDLE, REVERSING, WAITING_SPEED, OPENING_GATE, FEEDING, CLOSING_GATE
+        INACTIVE(0, false),
+        IDLE(0, false),
+        REVERSING(Config.INTAKE_REVERSE_MS, true),
+        WAITING_SPEED(Config.SHOT_READY_TIMEOUT_MS, true),
+        OPENING_GATE(Config.GATE_OPEN_DELAY_MS, true),
+        FEEDING(Config.SHOT_FEED_MS, true),
+        CLOSING_GATE(Config.GATE_CLOSE_DELAY_MS, false);
+
+        final long durationMs;
+        final boolean locksTarget;
+
+        Phase(long durationMs, boolean locksTarget) {
+            this.durationMs = durationMs;
+            this.locksTarget = locksTarget;
+        }
     }
 
     private static final long NANOS_PER_MILLISECOND = 1_000_000L;
@@ -50,8 +64,7 @@ final class ShotSequence {
         if (phase == Phase.INACTIVE) {
             return;
         }
-        if (phase == Phase.CLOSING_GATE && Config.GATE_CLOSE_DELAY_MS > 0
-                && phaseElapsed(Config.GATE_CLOSE_DELAY_MS)) {
+        if (phase == Phase.CLOSING_GATE && phaseElapsed()) {
             enter(Phase.IDLE, "已等待 Gate 关门，可收球");
         }
         preheatRequested |= shootPressedEdge;
@@ -65,10 +78,17 @@ final class ShotSequence {
             return;
         }
         if (preheatRequested) {
-            flywheel.setTargetRpm(preheatRpm(plannedRpm));
+            double rpm = Double.isNaN(Config.FLYWHEEL_PREHEAT_RPM)
+                    ? plannedRpm : Config.FLYWHEEL_PREHEAT_RPM;
+            // 动态转速暂时算不出时，沿用飞轮已有设定。新发射仍使用当轮的目标和 RPM。
+            if (!Double.isNaN(rpm)) {
+                flywheel.setTargetRpm(rpm);
+            }
             flywheel.update();
         }
-        intake.collect(phase == Phase.IDLE && intakeHeld);
+        if (phase == Phase.IDLE) {
+            intake.collect(intakeHeld);
+        }
     }
 
     void stop() {
@@ -83,8 +103,7 @@ final class ShotSequence {
     }
 
     boolean isAimPointLocked() {
-        return phase == Phase.REVERSING || phase == Phase.WAITING_SPEED
-                || phase == Phase.OPENING_GATE || phase == Phase.FEEDING;
+        return phase.locksTarget;
     }
 
     void addTelemetry(Telemetry telemetry) {
@@ -136,45 +155,44 @@ final class ShotSequence {
     }
 
     private void advanceShot() {
+        // 等转速是事件驱动，到速即可开门。其余阶段到时才推进。
+        if (phase == Phase.WAITING_SPEED && tryOpenGateAtSpeed()) {
+            return;
+        }
+        if (!phaseElapsed()) {
+            return;
+        }
+
         switch (phase) {
             case REVERSING:
-                if (phaseElapsed(Config.INTAKE_REVERSE_MS)) {
-                    intake.stopForShot();
-                    enter(Phase.WAITING_SPEED, "等待飞轮达到发射转速");
-                    openWhenAtSpeed();
-                }
+                intake.stopForShot();
+                enter(Phase.WAITING_SPEED, "等待飞轮达到发射转速");
+                tryOpenGateAtSpeed();
                 break;
             case WAITING_SPEED:
-                openWhenAtSpeed();
+                enter(Phase.IDLE, "等待飞轮到速超时，本次取消");
                 break;
             case OPENING_GATE:
-                // 只等 Gate 的机械行程，随后启动双吸取送料。
-                if (phaseElapsed(Config.GATE_OPEN_DELAY_MS)) {
-                    intake.feed();
-                    enter(Phase.FEEDING, "Gate 开门等待结束，正转送料");
-                }
+                intake.feed();
+                enter(Phase.FEEDING, "Gate 开门等待结束，正转送料");
                 break;
             case FEEDING:
-                if (phaseElapsed(Config.SHOT_FEED_MS)) {
-                    intake.stopForShot();
-                    gate.block();
-                    enter(Phase.CLOSING_GATE, "送料结束，等待 Gate 关门");
-                }
+                intake.stopForShot();
+                gate.block();
+                enter(Phase.CLOSING_GATE, "送料结束，等待 Gate 关门");
                 break;
-            case CLOSING_GATE:
-            case IDLE:
-            case INACTIVE:
+            default:
                 break;
         }
     }
 
-    private void openWhenAtSpeed() {
-        if (flywheel.isReady()) {
-            gate.open();
-            enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
-        } else if (phaseElapsed(Config.SHOT_READY_TIMEOUT_MS)) {
-            enter(Phase.IDLE, "等待飞轮到速超时，本次取消");
+    private boolean tryOpenGateAtSpeed() {
+        if (!flywheel.isReady()) {
+            return false;
         }
+        gate.open();
+        enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
+        return true;
     }
 
     private void enter(Phase next, String message) {
@@ -183,13 +201,8 @@ final class ShotSequence {
         status = message;
     }
 
-    private boolean phaseElapsed(long milliseconds) {
-        return (System.nanoTime() - phaseStartedNanos) / NANOS_PER_MILLISECOND >= milliseconds;
-    }
-
-    private static double preheatRpm(double plannedRpm) {
-        double rpm = Double.isNaN(Config.FLYWHEEL_PREHEAT_RPM)
-                ? plannedRpm : Config.FLYWHEEL_PREHEAT_RPM;
-        return Double.isNaN(rpm) ? 0 : rpm;
+    private boolean phaseElapsed() {
+        return phase.durationMs > 0
+                && (System.nanoTime() - phaseStartedNanos) / NANOS_PER_MILLISECOND >= phase.durationMs;
     }
 }

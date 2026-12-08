@@ -80,22 +80,18 @@ final class Intake {
         if (!ownsOutput || commandedPower == 0) {
             return true;
         }
-        // 即使一台的停止指令失败，也要给另一台下发零功率。
-        boolean stopped = true;
-        for (DcMotorSimple motor : motors) {
-            try {
-                motor.setPower(0);
-            } catch (RuntimeException exception) {
-                stopped = false;
-                outputFailed = true;
-                status = "吸取停止失败: " + exception.getMessage();
-            }
+        RuntimeException failure = MotorOutputs.stopAll(motors);
+        if (failure != null) {
+            commandedPower = Double.NaN;
+            outputFailed = true;
+            status = "吸取停止失败: " + failure.getMessage();
+            return false;
         }
-        commandedPower = stopped ? 0 : Double.NaN;
+        commandedPower = 0;
         if (!outputFailed) {
             status = "已停止";
         }
-        return stopped;
+        return true;
     }
 
     private static boolean validPower(double power) {

@@ -109,11 +109,10 @@ final class Flywheel {
             return;
         }
 
-        boolean primaryStopped = stopMotor(primary);
-        boolean secondaryStopped = stopMotor(secondary);
-        ownsOutputs = !primaryStopped || !secondaryStopped;
+        RuntimeException failure = MotorOutputs.stopAll(primary, secondary);
+        ownsOutputs = failure != null;
         commandedPower = ownsOutputs ? Double.NaN : 0;
-        status = ownsOutputs ? "飞轮停止指令失败" : stopStatus;
+        status = ownsOutputs ? "飞轮停止指令失败: " + failure.getMessage() : stopStatus;
     }
 
     void addTelemetry(Telemetry telemetry) {
@@ -161,15 +160,6 @@ final class Flywheel {
         motor.setDirection(direction);
         motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
         motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-    }
-
-    private static boolean stopMotor(DcMotorEx motor) {
-        try {
-            motor.setPower(0);
-            return true;
-        } catch (RuntimeException error) {
-            return false;
-        }
     }
 
     private static boolean positiveFinite(double value) {

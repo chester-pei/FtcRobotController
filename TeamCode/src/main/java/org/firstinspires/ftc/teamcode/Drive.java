@@ -53,18 +53,23 @@ final class Drive {
         if (!ready) {
             return;
         }
-        if (!Double.isFinite(forward) || !Double.isFinite(left) || !Double.isFinite(counterclockwise)) {
-            stop();
-            status = "驾驶输入无效，输出已取消";
+        double magnitude = Math.abs(forward) + Math.abs(left) + Math.abs(counterclockwise);
+        if (!Double.isFinite(magnitude)) {
+            writeMecanumPower(0, 0, 0);
+            status = "本轮驾驶输入无效，已归零";
             return;
         }
 
-        double normalizer = Math.max(1, Math.abs(forward) + Math.abs(left) + Math.abs(counterclockwise));
-        double scale = Config.DRIVE_MAX_POWER / normalizer;
-        motors[0].setPower((forward - left - counterclockwise) * scale);
-        motors[1].setPower((forward + left + counterclockwise) * scale);
-        motors[2].setPower((forward + left - counterclockwise) * scale);
-        motors[3].setPower((forward - left + counterclockwise) * scale);
+        double scale = Config.DRIVE_MAX_POWER / Math.max(1, magnitude);
+        writeMecanumPower(forward * scale, left * scale, counterclockwise * scale);
+        status = "就绪";
+    }
+
+    private void writeMecanumPower(double forward, double left, double counterclockwise) {
+        motors[0].setPower(forward - left - counterclockwise);
+        motors[1].setPower(forward + left + counterclockwise);
+        motors[2].setPower(forward + left - counterclockwise);
+        motors[3].setPower(forward - left + counterclockwise);
     }
 
     void stop() {
@@ -72,14 +77,10 @@ final class Drive {
         if (!ownsOutputs) {
             return;
         }
-        ownsOutputs = false;
-        for (DcMotor motor : motors) {
-            try {
-                motor.setPower(0);
-            } catch (RuntimeException exception) {
-                ownsOutputs = true;
-                status = "停车输出异常: " + exception.getMessage();
-            }
+        RuntimeException failure = MotorOutputs.stopAll(motors);
+        ownsOutputs = failure != null;
+        if (ownsOutputs) {
+            status = "停车输出异常: " + failure.getMessage();
         }
     }
 
