@@ -38,19 +38,15 @@ final class Drive {
         }
 
         ownsOutputs = true;
-        try {
-            for (int i = 0; i < motors.length; i++) {
-                DcMotor motor = motors[i];
-                motor.setPower(0);
-                motor.setDirection(directions[i]);
-                motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
-                motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-            }
-            ready = true;
-            status = "就绪";
-        } catch (RuntimeException exception) {
-            fail("初始化", exception);
+        for (int i = 0; i < motors.length; i++) {
+            DcMotor motor = motors[i];
+            motor.setPower(0);
+            motor.setDirection(directions[i]);
+            motor.setMode(DcMotor.RunMode.RUN_WITHOUT_ENCODER);
+            motor.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
         }
+        ready = true;
+        status = "就绪";
     }
 
     void drive(double forward, double left, double counterclockwise) {
@@ -65,14 +61,10 @@ final class Drive {
 
         double normalizer = Math.max(1, Math.abs(forward) + Math.abs(left) + Math.abs(counterclockwise));
         double scale = Config.DRIVE_MAX_POWER / normalizer;
-        try {
-            motors[0].setPower((forward - left - counterclockwise) * scale);
-            motors[1].setPower((forward + left + counterclockwise) * scale);
-            motors[2].setPower((forward + left - counterclockwise) * scale);
-            motors[3].setPower((forward - left + counterclockwise) * scale);
-        } catch (RuntimeException exception) {
-            fail("输出", exception);
-        }
+        motors[0].setPower((forward - left - counterclockwise) * scale);
+        motors[1].setPower((forward + left + counterclockwise) * scale);
+        motors[2].setPower((forward + left - counterclockwise) * scale);
+        motors[3].setPower((forward - left + counterclockwise) * scale);
     }
 
     void stop() {
@@ -93,10 +85,5 @@ final class Drive {
 
     String status() {
         return status;
-    }
-
-    private void fail(String operation, RuntimeException exception) {
-        status = operation + "失败: " + exception.getMessage();
-        stop();
     }
 }

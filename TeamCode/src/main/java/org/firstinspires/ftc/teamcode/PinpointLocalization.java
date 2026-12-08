@@ -127,6 +127,7 @@ public final class PinpointLocalization {
             return;
         }
 
+        boolean applyingStartPose = false;
         try {
             driver.update();
             GoBildaPinpointDriver.DeviceStatus deviceStatus = driver.getDeviceStatus();
@@ -140,7 +141,10 @@ public final class PinpointLocalization {
                 return;
             }
             if (startup == Startup.FIXED_START && !startPoseApplied) {
-                applyStartPose();
+                applyingStartPose = true;
+                driver.setPosition(startPose);
+                startPoseApplied = true;
+                status = "已写入起始位姿，等待新数据";
                 return;
             }
 
@@ -162,7 +166,11 @@ public final class PinpointLocalization {
                     break;
             }
         } catch (RuntimeException error) {
-            status = "Pinpoint 读取失败：" + error;
+            if (applyingStartPose) {
+                disable("写入 Pinpoint 起始位姿失败，请重新初始化：" + error);
+            } else {
+                status = "Pinpoint 读取失败：" + error;
+            }
         }
     }
 
@@ -205,18 +213,6 @@ public final class PinpointLocalization {
 
     public String status() {
         return status;
-    }
-
-    private void applyStartPose() {
-        try {
-            driver.setPosition(startPose);
-            startPoseApplied = true;
-            // 等下轮读取设备返回的新位姿，再发布数据。
-            status = "已写入起始位姿，等待新数据";
-        } catch (RuntimeException error) {
-            driver = null;
-            status = "写入 Pinpoint 起始位姿失败，请重新初始化：" + error;
-        }
     }
 
     private void handleUnavailableStatus(GoBildaPinpointDriver.DeviceStatus deviceStatus) {

@@ -5,7 +5,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 /** 协调比赛期间的飞轮预热、吸取和一次定时放球动作。 */
 final class ShotSequence {
     private enum Phase {
-        INACTIVE, IDLE, REVERSING, WAITING_SPEED, OPENING_GATE, FEEDING, CLOSING_GATE, GATE_FAULT
+        INACTIVE, IDLE, REVERSING, WAITING_SPEED, OPENING_GATE, FEEDING, CLOSING_GATE
     }
 
     private static final long NANOS_PER_MILLISECOND = 1_000_000L;
@@ -36,10 +36,12 @@ final class ShotSequence {
         if (phase != Phase.INACTIVE) {
             return;
         }
-        if (!gate.block()) {
-            failGate("Gate 启动挡球失败，请重新初始化");
+        if (!gate.canBlock()) {
+            status = "请配置 Gate 舵机及挡球位";
             return;
         }
+        phase = Phase.CLOSING_GATE;
+        gate.block();
         enter(Phase.CLOSING_GATE, Config.GATE_CLOSE_DELAY_MS > 0
                 ? "等待 Gate 关到挡球位" : "请标定 Gate 关门等待时间");
     }
@@ -49,13 +51,6 @@ final class ShotSequence {
         if (phase == Phase.INACTIVE) {
             return;
         }
-        if (phase == Phase.GATE_FAULT) {
-            // 输出尚未归零时，子系统会继续尝试；已停的机构不会重复写入。
-            intake.stop();
-            flywheel.stop();
-            return;
-        }
-
         if (phase == Phase.CLOSING_GATE && Config.GATE_CLOSE_DELAY_MS > 0
                 && phaseElapsed(Config.GATE_CLOSE_DELAY_MS)) {
             enter(Phase.IDLE, "已等待 Gate 关门，可收球");
@@ -77,27 +72,21 @@ final class ShotSequence {
         if (!shooting) {
             // 只有 Gate 关门等待结束才允许普通收球。
             intake.setPower(phase == Phase.IDLE && intakeHeld ? collectPower : 0);
-        } else if (flywheel.hasFault()) {
-            finishShot("飞轮故障，本次取消");
         } else {
             advanceShot();
         }
     }
 
     void stop() {
+        intake.stop();
+        flywheel.stop();
         if (phase != Phase.INACTIVE) {
-            // 先停送料，再关 Gate。调试入口没有启动比赛流程时不写 Gate。
-            intake.stop();
-            if (!gate.block()) {
-                status = "Gate 停止时挡球失败，请重新初始化";
-            } else if (phase != Phase.GATE_FAULT) {
-                status = "已结束";
-            }
+            gate.block();
+            status = "已结束";
             preheatRequested = false;
             phase = Phase.INACTIVE;
             lockedShotRpm = Double.NaN;
         }
-        flywheel.stop();
     }
 
     boolean isAimPointLocked() {
@@ -186,19 +175,14 @@ final class ShotSequence {
             case CLOSING_GATE:
             case IDLE:
             case INACTIVE:
-            case GATE_FAULT:
                 break;
         }
     }
 
     private void openWhenAtSpeed() {
         if (flywheel.isReady()) {
-            if (gate.open()) {
-                enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
-            } else {
-                gate.block();
-                failGate("Gate 放球失败，请重新初始化");
-            }
+            gate.open();
+            enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
         } else if (phaseElapsed(Config.SHOT_READY_TIMEOUT_MS)) {
             finishShot("等待飞轮到速超时，本次取消");
         }
@@ -209,11 +193,8 @@ final class ShotSequence {
         if (!turretAim.isTracking()) {
             return turretAim.description;
         }
-        if (!rangeConfigured) {
-            return "请配置实测有效射距";
-        }
-        if (!(target.distanceInches >= minRange && target.distanceInches <= maxRange)) {
-            return "目标距离超出实测射距";
+        if (!rangeConfigured || !(target.distanceInches >= minRange && target.distanceInches <= maxRange)) {
+            return rangeConfigured ? "目标距离超出实测射距" : "请配置实测有效射距";
         }
         return flywheel.targetIssue(rpm);
     }
@@ -223,18 +204,10 @@ final class ShotSequence {
         intake.stop();
         if (gate.isBlockingCommanded()) {
             enter(Phase.IDLE, message);
-        } else if (gate.block()) {
-            enter(Phase.CLOSING_GATE, message);
         } else {
-            failGate("Gate 恢复挡球失败，请重新初始化");
+            gate.block();
+            enter(Phase.CLOSING_GATE, message);
         }
-    }
-
-    private void failGate(String message) {
-        preheatRequested = false;
-        lockedShotRpm = Double.NaN;
-        enter(Phase.GATE_FAULT, message);
-        flywheel.stop();
     }
 
     private void enter(Phase next, String message) {

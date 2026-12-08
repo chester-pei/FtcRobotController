@@ -10,7 +10,6 @@ final class Turret {
         FORWARD_LOCKED("炮台回正固定"),
         INVALID_TARGET("定位或瞄准目标无效"),
         OUT_OF_RANGE("目标角超出炮台机械范围"),
-        OUTPUT_FAILED("炮台舵机输出失败"),
         TRACKING("炮台自动跟踪");
 
         final String description;
@@ -42,7 +41,7 @@ final class Turret {
     }
 
     void startMatch() {
-        if (!pairConfigured || aimState == AimState.OUTPUT_FAILED) {
+        if (!pairConfigured) {
             return;
         }
         mode = Mode.AUTO;
@@ -54,7 +53,7 @@ final class Turret {
         if (toggleFrontLock) {
             mode = mode == Mode.AUTO ? Mode.FORWARD_LOCK : Mode.AUTO;
         }
-        if (!pairConfigured || aimState == AimState.OUTPUT_FAILED) {
+        if (!pairConfigured) {
             return;
         }
 
@@ -73,9 +72,6 @@ final class Turret {
     }
 
     void runTuning(Config.TuningTest test) {
-        if (aimState == AimState.OUTPUT_FAILED) {
-            return;
-        }
         switch (test) {
             case TURRET_PRIMARY_CENTER:
             case TURRET_SECONDARY_CENTER:
@@ -196,9 +192,9 @@ final class Turret {
                 Config.TURRET_RIGHT_POSITION, Config.TURRET_CENTER_POSITION, Config.TURRET_LEFT_POSITION);
         double second = positionFor(degrees, Config.TURRET_SECONDARY_RIGHT_POSITION,
                 Config.TURRET_SECONDARY_CENTER_POSITION, Config.TURRET_SECONDARY_LEFT_POSITION);
-        if (writeServoPosition(primary, first) && writeServoPosition(secondary, second)) {
-            commandedDegrees = degrees;
-        }
+        writeServoPosition(primary, first);
+        writeServoPosition(secondary, second);
+        commandedDegrees = degrees;
     }
 
     private static double positionFor(double degrees, double right, double center, double left) {
@@ -211,20 +207,12 @@ final class Turret {
         return center + (degrees / limit) * (endpoint - center);
     }
 
-    private boolean writeServoPosition(Servo servo, double position) {
-        try {
-            servo.setPosition(position);
-            if (servo == primary) {
-                primaryPosition = position;
-            } else {
-                secondaryPosition = position;
-            }
-            return true;
-        } catch (RuntimeException error) {
-            commandedDegrees = Double.NaN;
-            setAimState(AimState.OUTPUT_FAILED);
-            status += (servo == primary ? "（主）" : "（辅助）") + "：" + error.getMessage();
-            return false;
+    private void writeServoPosition(Servo servo, double position) {
+        servo.setPosition(position);
+        if (servo == primary) {
+            primaryPosition = position;
+        } else {
+            secondaryPosition = position;
         }
     }
 }

@@ -43,32 +43,24 @@ final class Intake {
             return false;
         }
 
-        try {
-            if (!ownsOutput) {
-                // 第一次运行才接管两台马达，各自先置零再设置安装方向。
-                ownsOutput = true;
-                for (int i = 0; i < motors.length; i++) {
-                    motors[i].setPower(0);
-                    motors[i].setDirection(directions[i]);
-                }
-                commandedPower = 0;
+        if (!ownsOutput) {
+            ownsOutput = true;
+            for (int i = 0; i < motors.length; i++) {
+                motors[i].setPower(0);
+                motors[i].setDirection(directions[i]);
             }
-
-            if (signedPower != commandedPower) {
-                for (DcMotorSimple motor : motors) {
-                    motor.setPower(signedPower);
-                }
-                commandedPower = signedPower;
-                status = "运行";
-            }
-            return true;
-        } catch (RuntimeException exception) {
-            outputFailed = true;
-            commandedPower = Double.NaN;
-            status = "吸取指令失败: " + exception.getMessage();
-            stop();
-            return false;
+            commandedPower = 0;
         }
+
+        if (signedPower != commandedPower) {
+            commandedPower = Double.NaN;
+            for (DcMotorSimple motor : motors) {
+                motor.setPower(signedPower);
+            }
+            commandedPower = signedPower;
+            status = "运行";
+        }
+        return true;
     }
 
     boolean stop() {

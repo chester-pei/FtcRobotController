@@ -15,9 +15,9 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
  */
 public final class Config {
     public enum TuningTest {
-        NONE, PINPOINT, TURRET_PRIMARY_CENTER, TURRET_SECONDARY_CENTER,
+        NONE, TURRET_PRIMARY_CENTER, TURRET_SECONDARY_CENTER,
         TURRET_CENTER, TURRET_MIN, TURRET_MAX, GATE_BLOCK, GATE_OPEN,
-        SCOOP_RETRACT, SCOOP_DEPLOY, FLYWHEEL, FLYWHEEL_PIDF
+        SCOOP_RETRACT, SCOOP_DEPLOY, FLYWHEEL_PIDF
     }
 
     public enum TargetSwitchAxis { X, Y }
@@ -106,12 +106,10 @@ public final class Config {
     // 【待校准】放球位的舵机指令，范围 [0, 1]，须与挡球位不同。可用 GATE_OPEN 核对。
     static final double GATE_OPEN_POSITION = Double.NaN;
 
-    // 【待校准】Scoop 独立位置舵机。X 键切换收回/取球，延时仅用于估计到位。
+    // 【待校准】Scoop 独立位置舵机。X 键切换收回或取球。
     static final String SCOOP_NAME = "";
     static final double SCOOP_RETRACTED_POSITION = Double.NaN;
     static final double SCOOP_DEPLOYED_POSITION = Double.NaN;
-    static final long SCOOP_RETRACT_MS = 0;
-    static final long SCOOP_DEPLOY_MS = 0;
 
     // 【待确认】两台吸取马达在机器人硬件配置中的名称。分别设置方向，使正功率都把球送向 Gate。
     static final String INTAKE_NAME = "";
@@ -142,8 +140,6 @@ public final class Config {
     static final double SHOT_MAX_DISTANCE_INCHES = Double.NaN;
 
     // 本车是单飞轮、两台马达共轴。两台都填名称和方向，编码器只读 PRIMARY。
-    // 调试时可用 0 禁用，或用 1 只启用 PRIMARY。
-    static final int FLYWHEEL_MOTOR_COUNT = 2;
     static final String FLYWHEEL_PRIMARY_NAME = "";
     static final String FLYWHEEL_SECONDARY_NAME = "";
     // 【待确认】分别填写 FORWARD 或 REVERSE，让正功率驱动两台马达朝相同的轴向转动。
@@ -161,11 +157,9 @@ public final class Config {
     // 【待校准】每行填写 {炮台轴心到瞄准点的水平距离（英寸）, 实测所需转速（RPM）}。
     // 至少填写两行，距离从近到远严格递增。区间内插值，超出范围时使用最近的端点转速。
     static final double[][] FLYWHEEL_RPM_BY_DISTANCE_INCHES = {};
-    // 【待校准】FLYWHEEL 固定功率测试。填 (0, 1] 内的低功率，查看飞轮轴的实际 RPM。
-    static final double FLYWHEEL_TEST_POWER = Double.NaN;
     // 【待校准】FLYWHEEL_PIDF 闭环测试使用的目标轴速，单位 RPM。
     static final double FLYWHEEL_TEST_RPM = Double.NaN;
-    // 【待校准】飞轮轴最高转速。限制闭环目标，固定功率测试实测达到此值时停止。
+    // 【待校准】飞轮轴闭环目标的最高转速。
     static final double FLYWHEEL_MAX_RPM = Double.NaN;
     // 【待校准】开 Gate 前允许实测轴速偏离目标的 RPM，填正值。进容差的那一轮即可开门。
     static final double FLYWHEEL_READY_TOLERANCE_RPM = Double.NaN;

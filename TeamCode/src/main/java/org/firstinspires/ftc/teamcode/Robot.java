@@ -104,16 +104,17 @@ public final class Robot {
         drive.drive(command.forward, command.left, command.turn);
     }
 
-    public void beginTuning(Config.TuningTest test) {
-        // START 下发固定位置或试验设定，也为限速扫端点发出第一条指令。
+    public Runnable beginTuning(Config.TuningTest test) {
         switch (test) {
             case TURRET_PRIMARY_CENTER:
             case TURRET_SECONDARY_CENTER:
             case TURRET_CENTER:
+                turret.runTuning(test);
+                break;
             case TURRET_MIN:
             case TURRET_MAX:
                 turret.runTuning(test);
-                break;
+                return () -> turret.runTuning(test);
             case GATE_BLOCK:
                 gate.block();
                 break;
@@ -127,35 +128,13 @@ public final class Robot {
             case SCOOP_DEPLOY:
                 scoop.command(true);
                 break;
-            case FLYWHEEL:
-                flywheel.setTestPower(Config.FLYWHEEL_TEST_POWER);
-                break;
             case FLYWHEEL_PIDF:
                 flywheel.setTargetRpm(Config.FLYWHEEL_TEST_RPM);
-                break;
-            default:
-                break;
+                return flywheel::update;
+            case NONE:
+                return flywheel::update;
         }
-    }
-
-    public void updateTuning(Config.TuningTest test) {
-        updateLocalization();
-        switch (test) {
-            case TURRET_MIN:
-            case TURRET_MAX:
-                turret.runTuning(test);
-                break;
-            case FLYWHEEL:
-            case FLYWHEEL_PIDF:
-                flywheel.update();
-                break;
-            default:
-                break;
-        }
-    }
-
-    public void observeFlywheel() {
-        flywheel.update();
+        return () -> {};
     }
 
     public void addTelemetry(Telemetry telemetry) {

@@ -48,10 +48,8 @@ final class Hardware {
         gate = gateTurretConflict || scoopGateConflict ? null : gateServo;
         scoop = scoopTurretConflict || scoopGateConflict ? null : scoopServo;
 
-        DcMotorEx primary = Config.FLYWHEEL_MOTOR_COUNT >= 1 && Config.FLYWHEEL_MOTOR_COUNT <= 2
-                ? lookup(hardwareMap, DcMotorEx.class, Config.FLYWHEEL_PRIMARY_NAME) : null;
-        DcMotorEx secondary = Config.FLYWHEEL_MOTOR_COUNT == 2
-                ? lookup(hardwareMap, DcMotorEx.class, Config.FLYWHEEL_SECONDARY_NAME) : null;
+        DcMotorEx primary = lookup(hardwareMap, DcMotorEx.class, Config.FLYWHEEL_PRIMARY_NAME);
+        DcMotorEx secondary = lookup(hardwareMap, DcMotorEx.class, Config.FLYWHEEL_SECONDARY_NAME);
         boolean flywheelConflict = sharesDriveMotor(primary) || sharesDriveMotor(secondary)
                 || sameMotorPort(primary, secondary);
         if (flywheelConflict) {
@@ -101,11 +99,10 @@ final class Hardware {
         if (name == null || name.trim().isEmpty()) {
             return null;
         }
-        try {
-            return hardwareMap.get(type, name);
-        } catch (RuntimeException exception) {
-            errors.add(name + " (" + type.getSimpleName() + "): " + exception.getMessage());
-            return null;
+        T device = hardwareMap.tryGet(type, name);
+        if (device == null) {
+            errors.add("找不到 " + name + " (" + type.getSimpleName() + ")");
         }
+        return device;
     }
 }

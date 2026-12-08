@@ -7,7 +7,7 @@ final class Gate {
     private final Servo servo;
     private final boolean blockConfigured;
     private final boolean releaseConfigured;
-    private String status = "等待挡球指令";
+    private String status;
     private double commandedPosition = Double.NaN;
 
     Gate(Servo servo) {
@@ -15,6 +15,11 @@ final class Gate {
         blockConfigured = servo != null && Config.isServoPosition(Config.GATE_BLOCK_POSITION);
         releaseConfigured = blockConfigured && Config.isServoPosition(Config.GATE_OPEN_POSITION)
                 && Config.GATE_OPEN_POSITION != Config.GATE_BLOCK_POSITION;
+        status = blockConfigured ? "等待挡球指令" : "请配置 Gate 舵机及挡球位";
+    }
+
+    boolean canBlock() {
+        return blockConfigured;
     }
 
     boolean canRelease() {
@@ -25,20 +30,18 @@ final class Gate {
         return commandedPosition == Config.GATE_BLOCK_POSITION;
     }
 
-    boolean block() {
-        if (!blockConfigured) {
-            status = "请配置 Gate 舵机及挡球位";
-            return false;
+    void block() {
+        if (blockConfigured) {
+            command(Config.GATE_BLOCK_POSITION, "挡球");
         }
-        return command(Config.GATE_BLOCK_POSITION, "挡球");
     }
 
-    boolean open() {
-        if (!canRelease()) {
+    void open() {
+        if (releaseConfigured) {
+            command(Config.GATE_OPEN_POSITION, "放球");
+        } else {
             status = "请校准不同的挡球位和放球位";
-            return false;
         }
-        return command(Config.GATE_OPEN_POSITION, "放球");
     }
 
     String status() {
@@ -49,19 +52,14 @@ final class Gate {
         return commandedPosition;
     }
 
-    private boolean command(double position, String action) {
+    private void command(double position, String action) {
         if (commandedPosition == position) {
-            return true;
+            return;
         }
-        try {
-            servo.setPosition(position);
-            commandedPosition = position;
-            status = "已下发" + action + "位";
-            return true;
-        } catch (RuntimeException exception) {
-            commandedPosition = Double.NaN;
-            status = action + "指令失败: " + exception.getMessage();
-            return false;
-        }
+        // 写入失败时，STOP 仍会尝试下发挡球位。
+        commandedPosition = Double.NaN;
+        servo.setPosition(position);
+        commandedPosition = position;
+        status = "已下发" + action + "位";
     }
 }
