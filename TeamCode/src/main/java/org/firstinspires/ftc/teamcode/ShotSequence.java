@@ -36,7 +36,7 @@ final class ShotSequence {
 
     private Phase phase = Phase.INACTIVE;
     private long phaseStartedNanos;
-    private boolean preheatRequested;
+    private boolean preheatEnabled;
     private String status = "未启动";
 
     ShotSequence(Intake intake, Gate gate, Flywheel flywheel) {
@@ -55,11 +55,12 @@ final class ShotSequence {
             enter(Phase.INACTIVE, gate.status());
             return;
         }
+        preheatEnabled = true;
         enter(Phase.CLOSING_GATE, Config.GATE_CLOSE_DELAY_MS > 0
                 ? "等待 Gate 关到挡球位" : "请标定 Gate 关门等待时间");
     }
 
-    void update(boolean preheatPressedEdge, boolean shootPressedEdge, boolean intakeHeld,
+    void update(boolean stopPreheatPressedEdge, boolean shootPressedEdge, boolean intakeHeld,
                 double plannedRpm, Aim.Target target, Turret.AimState turretAim) {
         if (phase == Phase.INACTIVE) {
             return;
@@ -67,7 +68,7 @@ final class ShotSequence {
         if (phase == Phase.CLOSING_GATE && phaseElapsed()) {
             enter(Phase.IDLE, "已等待 Gate 关门，可收球");
         }
-        preheatRequested |= preheatPressedEdge || shootPressedEdge;
+        preheatEnabled &= !stopPreheatPressedEdge;
         if (shootPressedEdge && phase == Phase.IDLE) {
             beginShot(plannedRpm, target, turretAim);
         }
@@ -75,9 +76,13 @@ final class ShotSequence {
         if (isAimPointLocked()) {
             flywheel.update();
             advanceShot();
+            // 关闭预热后，等本次发射结束或取消，再停止飞轮。
+            if (!preheatEnabled && !isAimPointLocked()) {
+                flywheel.stop();
+            }
             return;
         }
-        if (preheatRequested) {
+        if (preheatEnabled) {
             double rpm = Double.isNaN(Config.FLYWHEEL_PREHEAT_RPM)
                     ? plannedRpm : Config.FLYWHEEL_PREHEAT_RPM;
             // 动态转速暂时算不出时，沿用飞轮已有设定。新发射仍使用当轮的目标和 RPM。
@@ -85,6 +90,8 @@ final class ShotSequence {
                 flywheel.setTargetRpm(rpm);
             }
             flywheel.update();
+        } else if (stopPreheatPressedEdge) {
+            flywheel.stop();
         }
         if (phase == Phase.IDLE) {
             intake.collect(intakeHeld);
@@ -92,12 +99,12 @@ final class ShotSequence {
     }
 
     void stop() {
+        preheatEnabled = false;
         intake.stop();
         flywheel.stop();
         if (phase != Phase.INACTIVE) {
             gate.block();
             status = "已结束";
-            preheatRequested = false;
             phase = Phase.INACTIVE;
         }
     }
@@ -112,7 +119,7 @@ final class ShotSequence {
         telemetry.addData("发射启用", Config.SHOOTING_ENABLED);
         telemetry.addData("实测有效射距 (in)", "%.1f 至 %.1f",
                 Config.SHOT_MIN_DISTANCE_INCHES, Config.SHOT_MAX_DISTANCE_INCHES);
-        telemetry.addData("飞轮预热已请求", preheatRequested);
+        telemetry.addData("飞轮预热", preheatEnabled ? "开启" : "关闭");
         if (isAimPointLocked()) {
             telemetry.addData("本次锁定转速 (RPM)", "%.0f", flywheel.targetRpm());
         }
