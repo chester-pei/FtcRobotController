@@ -2,6 +2,7 @@ package org.firstinspires.ftc.teamcode;
 
 import com.qualcomm.hardware.gobilda.GoBildaPinpointDriver;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 
 import org.firstinspires.ftc.robotcore.external.navigation.AngleUnit;
 import org.firstinspires.ftc.robotcore.external.navigation.DistanceUnit;
@@ -13,7 +14,9 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
  * 先在 Robot Tuning 验证单个机构，再启用完整发射。
  */
 public final class Config {
-    public enum TuningTest { NONE, PINPOINT, TURRET_CENTER, TURRET_MIN, TURRET_MAX, GATE_BLOCK, GATE_OPEN, FLYWHEEL }
+    public enum TuningTest {
+        NONE, PINPOINT, TURRET_CENTER, TURRET_MIN, TURRET_MAX, GATE_BLOCK, GATE_OPEN, FLYWHEEL, FLYWHEEL_PIDF
+    }
 
     // Robot Tuning 在按 START 后运行此项。NONE 表示只看遥测。
     public static final TuningTest TUNING_TEST = TuningTest.NONE;
@@ -116,7 +119,7 @@ public final class Config {
     // 【待校准】每行填写 {炮台轴心到瞄准点的水平距离（英寸）, 实测所需转速（RPM）}。
     // 至少填写两行，距离从近到远严格递增。区间内插值，超出范围时使用最近的端点转速。
     static final double[][] FLYWHEEL_RPM_BY_DISTANCE_INCHES = {};
-    // 【待校准】只用于 Robot Tuning 的 FLYWHEEL 单项测试，按实车可承受的低转速填写。
+    // 【待校准】FLYWHEEL 和 FLYWHEEL_PIDF 共用的测试转速，按实车可承受的低转速填写。
     static final double FLYWHEEL_TEST_RPM = Double.NaN;
     // 【待校准】机构允许的最高转速。预热、发射和测试转速都受此值限制。
     static final double FLYWHEEL_MAX_RPM = Double.NaN;
@@ -124,6 +127,14 @@ public final class Config {
     // 两台飞轮启用时，两路都进容差才开始计算持续时间。
     static final double FLYWHEEL_READY_TOLERANCE_RPM = Double.NaN;
     static final int FLYWHEEL_READY_DWELL_MS = 200;
+
+    // 【待校准】把 null 改成 new PIDFCoefficients(p, i, d, f)，按 P、I、D、F 顺序填实测参数。
+    // 调 PID 时把 F 填 0。FLYWHEEL_PIDF 使用这些系数，FLYWHEEL 使用控制器原有系数。
+    static final PIDFCoefficients FLYWHEEL_PRIMARY_PIDF = null;
+    // 【待校准】第二个飞轮可单独设置。留 null 时沿用 PRIMARY，单飞轮忽略此项。
+    static final PIDFCoefficients FLYWHEEL_SECONDARY_PIDF = null;
+    // 【待确认】调试验证后，可设为 true 让比赛预热和发射使用上面这组系数。
+    static final boolean FLYWHEEL_USE_TUNED_PIDF_IN_MATCH = false;
 
     private Config() {
     }

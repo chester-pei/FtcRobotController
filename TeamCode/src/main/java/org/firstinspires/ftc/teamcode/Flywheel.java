@@ -4,6 +4,7 @@ import com.qualcomm.hardware.lynx.commands.core.LynxSetMotorTargetVelocityComman
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 
 import org.firstinspires.ftc.robotcore.external.Telemetry;
 
@@ -11,6 +12,9 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 final class Flywheel {
     private final DcMotorEx first;
     private final DcMotorEx second;
+    private final PIDFCoefficients primaryPidf = Config.FLYWHEEL_PRIMARY_PIDF;
+    private final PIDFCoefficients secondaryPidf = Config.FLYWHEEL_SECONDARY_PIDF == null
+            ? primaryPidf : Config.FLYWHEEL_SECONDARY_PIDF;
     private final boolean configured;
     private final boolean readyCheckEnabled = Double.isFinite(Config.FLYWHEEL_READY_TOLERANCE_RPM)
             && Config.FLYWHEEL_READY_TOLERANCE_RPM >= 0 && Config.FLYWHEEL_READY_DWELL_MS >= 0;
@@ -18,6 +22,9 @@ final class Flywheel {
     private String status;
     private boolean ownsOutputs;
     private boolean faulted;
+    private boolean usingConfiguredPidf;
+    private PIDFCoefficients previousPrimaryPidf;
+    private PIDFCoefficients previousSecondaryPidf;
     private double targetRpm;
     private double firstRpm = Double.NaN;
     private double secondRpm = Double.NaN;
@@ -34,6 +41,10 @@ final class Flywheel {
     }
 
     void setTargetRpm(double rpm) {
+        setTargetRpm(rpm, Config.FLYWHEEL_USE_TUNED_PIDF_IN_MATCH);
+    }
+
+    void setTargetRpm(double rpm, boolean useConfiguredPidf) {
         if (rpm == 0 || faulted) {
             stop();
             return;
@@ -54,6 +65,19 @@ final class Flywheel {
             }
             return;
         }
+        if (useConfiguredPidf && (!validPidf(primaryPidf) || (second != null && !validPidf(secondaryPidf)))) {
+            stop();
+            if (!faulted) {
+                status = "请填写有效的飞轮 PIDF 系数";
+            }
+            return;
+        }
+        if (ownsOutputs && useConfiguredPidf != usingConfiguredPidf) {
+            stop();
+            if (faulted) {
+                return;
+            }
+        }
         if (rpm == targetRpm) {
             return;
         }
@@ -66,6 +90,10 @@ final class Flywheel {
                 if (second != null) {
                     configureMotor(second, Config.FLYWHEEL_SECONDARY_DIRECTION);
                 }
+                if (useConfiguredPidf) {
+                    applyConfiguredPidf();
+                }
+                usingConfiguredPidf = useConfiguredPidf;
             }
             first.setVelocity(firstTicks);
             if (second != null) {
@@ -119,9 +147,13 @@ final class Flywheel {
 
         boolean firstStopped = stopMotor(first);
         boolean secondStopped = second == null || stopMotor(second);
-        ownsOutputs = !firstStopped || !secondStopped;
+        previousPrimaryPidf = restorePidf(first, previousPrimaryPidf);
+        previousSecondaryPidf = restorePidf(second, previousSecondaryPidf);
+        boolean restoredPidf = previousPrimaryPidf == null && previousSecondaryPidf == null;
+        ownsOutputs = !firstStopped || !secondStopped || !restoredPidf;
+        usingConfiguredPidf = false;
         if (ownsOutputs) {
-            markFault("飞轮停止指令发送失败", null);
+            markFault(restoredPidf ? "飞轮停止指令发送失败" : "飞轮原 PIDF 恢复失败", null);
         } else if (!faulted) {
             status = "已下发停止：零功率 / FLOAT";
         }
@@ -130,11 +162,48 @@ final class Flywheel {
     void addTelemetry(Telemetry telemetry) {
         telemetry.addData("飞轮", status);
         telemetry.addData("飞轮目标 (RPM)", "%.1f", targetRpm);
-        telemetry.addData("飞轮 1 实测 (RPM)", "%.1f", firstRpm);
+        telemetry.addData("飞轮 1 实测/误差 (RPM)", "%.1f / %.1f", firstRpm, targetRpm - firstRpm);
         if (Config.FLYWHEEL_MOTOR_COUNT == 2) {
-            telemetry.addData("飞轮 2 实测 (RPM)", "%.1f", secondRpm);
+            telemetry.addData("飞轮 2 实测/误差 (RPM)", "%.1f / %.1f", secondRpm, targetRpm - secondRpm);
         }
         telemetry.addData("飞轮到速", readyCheckEnabled ? (ready ? "是" : "否") : "未配置");
+        if (Config.TUNING_TEST == Config.TuningTest.FLYWHEEL_PIDF || usingConfiguredPidf) {
+            telemetry.addData("飞轮 1 PIDF 配置", primaryPidf == null ? "未填写" : primaryPidf);
+            if (second != null) {
+                telemetry.addData("飞轮 2 PIDF 配置", secondaryPidf == null ? "未填写" : secondaryPidf);
+            }
+        }
+    }
+
+    private void applyConfiguredPidf() {
+        // 先保存两台电机的原参数，才能在退出测试或部分写入失败时恢复。
+        previousPrimaryPidf = new PIDFCoefficients(first.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER));
+        if (second != null) {
+            previousSecondaryPidf = new PIDFCoefficients(
+                    second.getPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER));
+        }
+        first.setVelocityPIDFCoefficients(primaryPidf.p, primaryPidf.i, primaryPidf.d, primaryPidf.f);
+        if (second != null) {
+            second.setVelocityPIDFCoefficients(secondaryPidf.p, secondaryPidf.i, secondaryPidf.d, secondaryPidf.f);
+        }
+    }
+
+    private static PIDFCoefficients restorePidf(DcMotorEx motor, PIDFCoefficients previous) {
+        if (previous == null) {
+            return null;
+        }
+        try {
+            // 恢复完整的旧系数和 SDK 使用的控制算法。
+            motor.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, previous);
+            return null;
+        } catch (RuntimeException exception) {
+            return previous;
+        }
+    }
+
+    private static boolean validPidf(PIDFCoefficients coefficients) {
+        return coefficients != null && Double.isFinite(coefficients.p) && Double.isFinite(coefficients.i)
+                && Double.isFinite(coefficients.d) && Double.isFinite(coefficients.f);
     }
 
     private String configurationIssue() {

@@ -24,9 +24,16 @@
 
 炮台端点超出可转范围或位姿不可用时，自动瞄准暂停更新舵机指令，驾驶和回正仍可使用。比赛开局让车静止在配置的起点，等 Pinpoint 显示 READY 再按 START。若开赛时起始位姿尚未写入，本轮自动瞄准保持停用，仍可驾驶和回正。若遥测提示 Pinpoint 丢失场地基准，回到已知起点重新初始化。
 
-`Robot Tuning` 的可选项为 `NONE`、`PINPOINT`、`TURRET_CENTER`、`TURRET_MIN`（右端）、`TURRET_MAX`（左端）、`GATE_BLOCK`、`GATE_OPEN` 和 `FLYWHEEL`。测试炮台前先确认舵机模式与机构安全区；首次指令会从配置的正前方位置开始，其后的变化使用配置的变化率。遥测显示下发值，实际位置通过实物检查。
+`Robot Tuning` 的可选项为 `NONE`、`PINPOINT`、`TURRET_CENTER`、`TURRET_MIN`（右端）、`TURRET_MAX`（左端）、`GATE_BLOCK`、`GATE_OPEN`、`FLYWHEEL` 和 `FLYWHEEL_PIDF`。测试炮台前先确认舵机模式与机构安全区；首次指令会从配置的正前方位置开始，其后的变化使用配置的变化率。遥测显示下发值，实际位置通过实物检查。
 
 在调试模式中，只有 `PINPOINT` 单项测试会在按下 START 后校准并设置起点。第一轮上车验证顺序为 Pinpoint 读数、炮台正前方和左右端、Gate 挡球位、底盘方向、边开车边瞄准、按键回正和停止。Gate 和飞轮先用空球路单独测试，确认舵机动作、飞轮转向、实测 RPM 和 STOP 后的滑停。
+
+## 飞轮 PID / PIDF 调试
+
+1. 在 `Config.java` 设置 `FLYWHEEL_TEST_RPM`。先运行 `FLYWHEEL`，记录控制器原系数下的响应。
+2. 在 `FLYWHEEL_PRIMARY_PIDF` 填 `new PIDFCoefficients(p, i, d, f)`，把 `TUNING_TEST` 设为 `TuningTest.FLYWHEEL_PIDF`，再编译部署。只调 PID 时令 F 为 0。双轮可单独填 `FLYWHEEL_SECONDARY_PIDF`，留空则两轮共用主轮系数。
+3. 在驾驶站选择 `Robot Tuning`，按 `START`，观察每轮的实测 RPM、目标减实测的误差和到速状态。按 `STOP` 后停止飞轮并尝试恢复测试前的系数。
+4. 实车验证后，可把 `FLYWHEEL_USE_TUNED_PIDF_IN_MATCH` 改为 `true`。比赛预热和发射使用相同的已标定系数。
 
 ## 发射顺序
 
