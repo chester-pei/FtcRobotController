@@ -6,6 +6,7 @@ import org.firstinspires.ftc.robotcore.external.Telemetry;
 final class ShotSequence {
     private enum Phase {
         INACTIVE(0, false),
+        GATE_UNAVAILABLE(0, false),
         IDLE(0, false),
         REVERSING(Config.INTAKE_REVERSE_MS, true),
         WAITING_SPEED(Config.SHOT_READY_TIMEOUT_MS, true),
@@ -49,13 +50,14 @@ final class ShotSequence {
         if (phase != Phase.INACTIVE) {
             return;
         }
+        preheatEnabled = true;
         // 如果首次关门写入抛出异常，STOP 仍会尝试关门。
         phase = Phase.CLOSING_GATE;
         if (!gate.block()) {
-            enter(Phase.INACTIVE, gate.status());
+            // 飞轮预热独立运行。收球和放球仍从 Gate 挡球完成后的 IDLE 进入。
+            enter(Phase.GATE_UNAVAILABLE, gate.status());
             return;
         }
-        preheatEnabled = true;
         enter(Phase.CLOSING_GATE, Config.GATE_CLOSE_DELAY_MS > 0
                 ? "等待 Gate 关到挡球位" : "请标定 Gate 关门等待时间");
     }

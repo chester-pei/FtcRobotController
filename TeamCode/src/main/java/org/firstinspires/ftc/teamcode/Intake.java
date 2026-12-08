@@ -19,7 +19,6 @@ final class Intake {
             || (Config.INTAKE_REVERSE_MS > 0 && validPower(Config.INTAKE_REVERSE_POWER)));
     private final boolean configured;
     private boolean ownsOutput;
-    private boolean outputFailed;
     private double commandedPower = Double.NaN;
     private String status;
 
@@ -30,27 +29,28 @@ final class Intake {
     }
 
     boolean canFeed() {
-        return configured && !outputFailed && shotPowerConfigured;
+        return configured && shotPowerConfigured;
     }
 
     void collect(boolean requested) {
-        if (requested && configured && !outputFailed && collectPower > 0) {
-            move(collectPower);
+        // 输出不确定时先把两台马达归零。写零成功后，下一轮可继续响应 L2。
+        if (requested && configured && collectPower > 0 && (!ownsOutput || !Double.isNaN(commandedPower))) {
+            move(collectPower, "收球");
         } else {
             stop();
         }
     }
 
     void reverseForShot() {
-        move(-Config.INTAKE_REVERSE_POWER);
+        move(-Config.INTAKE_REVERSE_POWER, "短反转");
     }
 
     void feed() {
-        move(feedPower);
+        move(feedPower, "送料");
     }
 
     // 发射状态机在受理请求时检查送料及短反转的配置。
-    private void move(double signedPower) {
+    private void move(double signedPower, String action) {
         if (!ownsOutput) {
             ownsOutput = true;
             for (int i = 0; i < motors.length; i++) {
@@ -66,8 +66,8 @@ final class Intake {
                 motor.setPower(signedPower);
             }
             commandedPower = signedPower;
-            status = "运行";
         }
+        status = action;
     }
 
     void stopForShot() {
@@ -83,14 +83,11 @@ final class Intake {
         RuntimeException failure = MotorOutputs.stopAll(motors);
         if (failure != null) {
             commandedPower = Double.NaN;
-            outputFailed = true;
             status = "吸取停止失败: " + failure.getMessage();
             return false;
         }
         commandedPower = 0;
-        if (!outputFailed) {
-            status = "已停止";
-        }
+        status = "已停止";
         return true;
     }
 
