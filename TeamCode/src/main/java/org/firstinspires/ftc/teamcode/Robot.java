@@ -82,9 +82,9 @@ public final class Robot {
     public void updateMatch(double forward, double left, double counterclockwise,
                             boolean toggleFrontLock, boolean shootPressed, boolean intakeHeld,
                             boolean toggleScoop) {
-        // 同一轮先读 Pinpoint，再用同一目标更新炮台和发射状态。
-        updateLocalization();
+        // 底盘用手柄指令直接更新。炮台和发射共用随后读到的同一帧位姿。
         drive.drive(forward, left, counterclockwise);
+        updateLocalization();
         turret.updateMatch(toggleFrontLock, aimTarget.degrees);
         shot.update(shootPressed, intakeHeld, plannedShotRpm, aimTarget, turret.aimState());
         if (toggleScoop) {
@@ -99,7 +99,7 @@ public final class Robot {
     }
 
     public void updateAuto() {
-        updateLocalization();
+        localization.update();
         AutoRoute.Command command = autoRoute.update(localization.pose());
         drive.drive(command.forward, command.left, command.turn);
     }
@@ -159,6 +159,11 @@ public final class Robot {
     }
 
     public void addTelemetry(Telemetry telemetry) {
+        if (autoRoute != null) {
+            // AUTO 控制循环只计算路线，瞄准预览随遥测更新。
+            updateAim();
+            telemetry.addData("AUTO 路线", autoRoute.status());
+        }
         telemetry.addData("硬件", hardware.status());
         telemetry.addData("底盘", drive.status());
         telemetry.addData("Pinpoint", localization.status());
@@ -173,9 +178,6 @@ public final class Robot {
         telemetry.addData("瞄准点", targetSelector.status() + (shot.isAimPointLocked() ? " · 本次锁定" : ""));
         if (aimPoint != null) {
             telemetry.addData("目标 X/Y (in)", "%.2f / %.2f", aimPoint.x, aimPoint.y);
-        }
-        if (autoRoute != null) {
-            telemetry.addData("AUTO 路线", autoRoute.status());
         }
         telemetry.addData("炮台转轴 前/左 (in)", "%.2f / %.2f",
                 Config.TURRET_FORWARD_INCHES, Config.TURRET_LEFT_INCHES);

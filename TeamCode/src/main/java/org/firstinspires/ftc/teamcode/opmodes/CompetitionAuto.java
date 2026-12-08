@@ -12,13 +12,15 @@ public final class CompetitionAuto extends OpMode {
     @Override
     public void init() {
         robot = new Robot(hardwareMap);
+        // 只在 SDK 准备刷新驾驶站时生成整屏遥测。
+        telemetry.addAction(this::collectStatus);
         init_loop();
     }
 
     @Override
     public void init_loop() {
         robot.updateLocalization();
-        showStatus();
+        telemetry.update();
     }
 
     @Override
@@ -29,7 +31,7 @@ public final class CompetitionAuto extends OpMode {
     @Override
     public void loop() {
         robot.updateAuto();
-        showStatus();
+        telemetry.update();
     }
 
     @Override
@@ -39,8 +41,8 @@ public final class CompetitionAuto extends OpMode {
         }
     }
 
-    private void showStatus() {
+    private void collectStatus() {
+        telemetry.clear();
         robot.addTelemetry(telemetry);
-        telemetry.update();
     }
 }

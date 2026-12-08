@@ -105,6 +105,15 @@ public final class PinpointLocalization {
             device.setEncoderResolution(ticksPerMm, DistanceUnit.MM);
             device.setEncoderDirections(xDirection, yDirection);
             device.resetPosAndIMU();
+            // 固件 3 起支持自定义批量读取。只读取本项目用到的状态、周期和位姿。
+            if (device.getDeviceVersion() >= 3) {
+                device.setBulkReadScope(
+                        GoBildaPinpointDriver.Register.DEVICE_STATUS,
+                        GoBildaPinpointDriver.Register.LOOP_TIME,
+                        GoBildaPinpointDriver.Register.X_POSITION,
+                        GoBildaPinpointDriver.Register.Y_POSITION,
+                        GoBildaPinpointDriver.Register.H_ORIENTATION);
+            }
             driver = device;
             status = "Pinpoint 正在校准，请保持车身静止";
         } catch (RuntimeException error) {

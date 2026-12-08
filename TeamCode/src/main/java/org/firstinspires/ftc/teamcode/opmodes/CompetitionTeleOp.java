@@ -15,6 +15,8 @@ public class CompetitionTeleOp extends OpMode {
     @Override
     public void init() {
         robot = useAutoHandoff() ? Robot.continueAfterAuto(hardwareMap) : new Robot(hardwareMap);
+        // 只在 SDK 准备刷新驾驶站时生成整屏遥测。
+        telemetry.addAction(this::collectStatus);
         init_loop();
     }
 
@@ -25,7 +27,7 @@ public class CompetitionTeleOp extends OpMode {
     @Override
     public void init_loop() {
         robot.updateLocalization();
-        showStatus();
+        telemetry.update();
     }
 
     @Override
@@ -52,7 +54,7 @@ public class CompetitionTeleOp extends OpMode {
         // 底盘接口的正方向依次为前、左、逆时针。
         robot.updateMatch(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x,
                 toggleFrontLock, shootPressedEdge, gamepad1.left_bumper, toggleScoop);
-        showStatus();
+        telemetry.update();
     }
 
     @Override
@@ -62,10 +64,10 @@ public class CompetitionTeleOp extends OpMode {
         }
     }
 
-    private void showStatus() {
+    private void collectStatus() {
+        telemetry.clear();
         telemetry.addData("Gamepad 1", "Left stick: drive | Right stick: turn | RB: auto/front lock");
         telemetry.addData("Gamepad 1 mechanisms", "A: spin up and shoot | Hold LB: intake | X: Scoop");
         robot.addTelemetry(telemetry);
-        telemetry.update();
     }
 }
