@@ -35,12 +35,9 @@ final class Intake {
         if (signedPower == 0) {
             return stop();
         }
-        if (!isAvailable()) {
-            stop();
-            return false;
-        }
-        if (!isForwardPower(Math.abs(signedPower))) {
-            if (stop()) {
+        boolean available = isAvailable();
+        if (!available || !isForwardPower(Math.abs(signedPower))) {
+            if (stop() && available) {
                 status = "吸取功率无效";
             }
             return false;

@@ -18,6 +18,7 @@ final class ShotSequence {
     private final boolean rangeConfigured = Double.isFinite(minRange) && Double.isFinite(maxRange)
             && minRange > 0 && minRange < maxRange;
     private final boolean timingConfigured = validShotConfiguration();
+    private final double collectPower = Intake.isForwardPower(Config.INTAKE_POWER) ? Config.INTAKE_POWER : 0;
 
     private Phase phase = Phase.INACTIVE;
     private long phaseStartedNanos;
@@ -65,13 +66,17 @@ final class ShotSequence {
         }
 
         boolean shooting = isAimPointLocked();
-        flywheel.setTargetRpm(shooting ? lockedShotRpm : preheatRpm(plannedRpm));
-        flywheel.update();
+        if (preheatRequested) {
+            // 发射时沿用受理时设定的 RPM。第一次按 A 前不读取飞轮编码器。
+            if (!shooting) {
+                flywheel.setTargetRpm(preheatRpm(plannedRpm));
+            }
+            flywheel.update();
+        }
 
         if (!shooting) {
             // 只有 Gate 关门等待结束才允许普通收球。
-            double power = Config.INTAKE_POWER;
-            intake.setPower(phase == Phase.IDLE && intakeHeld && Intake.isForwardPower(power) ? power : 0);
+            intake.setPower(phase == Phase.IDLE && intakeHeld ? collectPower : 0);
         } else if (flywheel.hasFault()) {
             finishShot("飞轮故障，本次取消");
         } else {
@@ -136,6 +141,7 @@ final class ShotSequence {
         }
         // 受理时锁定目标和转速，短反转或等转速时也沿用本次计划。
         lockedShotRpm = rpm;
+        flywheel.setTargetRpm(rpm);
         if (Config.INTAKE_REVERSE_MS > 0) {
             if (intake.setPower(-Config.INTAKE_REVERSE_POWER)) {
                 enter(Phase.REVERSING, "吸取短反转");
@@ -241,10 +247,7 @@ final class ShotSequence {
         return (System.nanoTime() - phaseStartedNanos) / NANOS_PER_MILLISECOND >= milliseconds;
     }
 
-    private double preheatRpm(double plannedRpm) {
-        if (!preheatRequested) {
-            return 0;
-        }
+    private static double preheatRpm(double plannedRpm) {
         double rpm = Double.isNaN(Config.FLYWHEEL_PREHEAT_RPM)
                 ? plannedRpm : Config.FLYWHEEL_PREHEAT_RPM;
         return Double.isNaN(rpm) ? 0 : rpm;

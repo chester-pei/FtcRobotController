@@ -32,8 +32,7 @@ final class Drive {
                 return;
             }
         }
-        if (!Double.isFinite(Config.DRIVE_MAX_POWER)
-                || Config.DRIVE_MAX_POWER <= 0 || Config.DRIVE_MAX_POWER > 1) {
+        if (!(Config.DRIVE_MAX_POWER > 0 && Config.DRIVE_MAX_POWER <= 1)) {
             status = "底盘功率上限无效";
             return;
         }
@@ -59,7 +58,6 @@ final class Drive {
             return;
         }
         if (!Double.isFinite(forward) || !Double.isFinite(left) || !Double.isFinite(counterclockwise)) {
-            ready = false;
             stop();
             status = "驾驶输入无效，输出已取消";
             return;

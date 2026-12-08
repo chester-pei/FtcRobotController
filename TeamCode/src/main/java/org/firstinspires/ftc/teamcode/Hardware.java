@@ -52,17 +52,18 @@ final class Hardware {
                 ? lookup(hardwareMap, DcMotorEx.class, Config.FLYWHEEL_PRIMARY_NAME) : null;
         DcMotorEx secondary = Config.FLYWHEEL_MOTOR_COUNT == 2
                 ? lookup(hardwareMap, DcMotorEx.class, Config.FLYWHEEL_SECONDARY_NAME) : null;
-        if (sharesDriveMotor(primary) || sharesDriveMotor(secondary) || (primary != null && primary == secondary)) {
+        boolean flywheelConflict = sharesDriveMotor(primary) || sharesDriveMotor(secondary)
+                || sameMotorPort(primary, secondary);
+        if (flywheelConflict) {
             errors.add("飞轮电机与另一个飞轮或底盘电机使用了同一设备");
-            primary = null;
-            secondary = null;
         }
-        flywheelPrimary = primary;
-        flywheelSecondary = secondary;
+        flywheelPrimary = flywheelConflict ? null : primary;
+        flywheelSecondary = flywheelConflict ? null : secondary;
 
         DcMotorSimple intake1 = lookup(hardwareMap, DcMotorSimple.class, Config.INTAKE_NAME);
         DcMotorSimple intake2 = lookup(hardwareMap, DcMotorSimple.class, Config.INTAKE_SECONDARY_NAME);
-        if (sharesDriveOrFlywheelMotor(intake1) || sharesDriveOrFlywheelMotor(intake2)
+        if (sharesDriveOrFlywheelMotor(intake1, primary, secondary)
+                || sharesDriveOrFlywheelMotor(intake2, primary, secondary)
                 || (intake1 != null && intake1 == intake2)) {
             errors.add("两路吸取、底盘或飞轮重复使用同一电机");
             intake1 = null;
@@ -78,8 +79,14 @@ final class Hardware {
                 && first.getPortNumber() == second.getPortNumber()));
     }
 
-    private boolean sharesDriveOrFlywheelMotor(DcMotorSimple motor) {
-        return motor != null && (sharesDriveMotor(motor) || motor == flywheelPrimary || motor == flywheelSecondary);
+    private static boolean sameMotorPort(DcMotor first, DcMotor second) {
+        return first != null && second != null && (first == second
+                || (first.getController() != null && first.getController() == second.getController()
+                && first.getPortNumber() == second.getPortNumber()));
+    }
+
+    private boolean sharesDriveOrFlywheelMotor(DcMotorSimple motor, DcMotor flywheel1, DcMotor flywheel2) {
+        return motor != null && (sharesDriveMotor(motor) || motor == flywheel1 || motor == flywheel2);
     }
 
     private boolean sharesDriveMotor(DcMotorSimple motor) {

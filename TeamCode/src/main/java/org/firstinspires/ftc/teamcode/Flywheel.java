@@ -221,11 +221,6 @@ final class Flywheel {
         if (count == 2 && (secondary == null || Config.FLYWHEEL_SECONDARY_DIRECTION == null)) {
             return "请配置辅助马达和方向";
         }
-        if (secondary != null && (primary == secondary
-                || (primary.getController() != null && primary.getController() == secondary.getController()
-                && primary.getPortNumber() == secondary.getPortNumber()))) {
-            return "两台飞轮马达指向同一个电机端口";
-        }
         return null;
     }
 

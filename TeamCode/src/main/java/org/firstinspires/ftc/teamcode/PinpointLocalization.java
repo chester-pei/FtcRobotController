@@ -179,7 +179,7 @@ public final class PinpointLocalization {
     }
 
     void recordAutoHandoff() {
-        if (startup == Startup.FIXED_START && startPoseApplied && pose != null) {
+        if (startup == Startup.FIXED_START && pose != null) {
             AUTO_HANDOFF.set(new Handoff(driver, pose));
         }
     }
