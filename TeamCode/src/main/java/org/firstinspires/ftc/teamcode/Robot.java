@@ -118,8 +118,11 @@ public final class Robot {
                 }
                 break;
             case FLYWHEEL:
+                flywheel.setTestPower(Config.FLYWHEEL_TEST_POWER);
+                flywheel.update();
+                break;
             case FLYWHEEL_PIDF:
-                flywheel.setTargetRpm(Config.FLYWHEEL_TEST_RPM, test == Config.TuningTest.FLYWHEEL_PIDF);
+                flywheel.setTargetRpm(Config.FLYWHEEL_TEST_RPM);
                 flywheel.update();
                 break;
             case NONE:

@@ -53,10 +53,12 @@ final class ShotSequence {
         if (phase == Phase.CLOSING_GATE) {
             waitForGateClose();
         }
-        if (phase == Phase.IDLE && shootPressedEdge) {
-            // 第一次按 A 启动预热；此后的两次发射之间维持预热。
+        if (shootPressedEdge) {
+            // 首次按 A 就开始预热。只有空闲阶段才接受放球请求。
             preheatRequested = true;
-            beginShot(plannedRpm);
+            if (phase == Phase.IDLE) {
+                beginShot(plannedRpm);
+            }
         }
 
         boolean shooting = phase != Phase.IDLE && phase != Phase.CLOSING_GATE;

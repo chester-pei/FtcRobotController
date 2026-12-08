@@ -102,18 +102,17 @@ public final class Config {
     // 【待校准】停吸取或完成短反转后等待飞轮到速的上限，填正值，单位 ms。超时后 Gate 保持关闭。
     static final long SHOT_READY_TIMEOUT_MS = 0;
 
-    // 本车使用两台带编码器的飞轮电机。两台的名称、方向和每圈计数都要填写。
+    // 本车是单飞轮、两台马达共轴。两台都填名称和方向，编码器只读 PRIMARY。
     // 调试时可用 0 禁用，或用 1 只启用 PRIMARY。
     static final int FLYWHEEL_MOTOR_COUNT = 2;
     static final String FLYWHEEL_PRIMARY_NAME = "";
     static final String FLYWHEEL_SECONDARY_NAME = "";
-    // 【待确认】分别填写 FORWARD 或 REVERSE，使命令的正转方向把球送出。
+    // 【待确认】分别填写 FORWARD 或 REVERSE，让正功率驱动两台马达朝相同的轴向转动。
     static final DcMotorSimple.Direction FLYWHEEL_PRIMARY_DIRECTION = null;
     static final DcMotorSimple.Direction FLYWHEEL_SECONDARY_DIRECTION = null;
 
-    // 【待校准】每个飞轮实际转一圈时，对应编码器增加的计数。有齿轮或皮带传动时计入传动比。
+    // 【待校准】飞轮轴转一圈时，主马达编码器增加的计数。按飞轮轴计算，计入齿轮或皮带传动比。
     static final double FLYWHEEL_PRIMARY_TICKS_PER_REV = Double.NaN;
-    static final double FLYWHEEL_SECONDARY_TICKS_PER_REV = Double.NaN;
 
     // 【待校准】TeleOp 第一次按 A 后的固定预热转速，单位 RPM。NaN 时跟随当前计划的发射转速。
     static final double FLYWHEEL_PREHEAT_RPM = Double.NaN;
@@ -122,22 +121,21 @@ public final class Config {
     // 【待校准】每行填写 {炮台轴心到瞄准点的水平距离（英寸）, 实测所需转速（RPM）}。
     // 至少填写两行，距离从近到远严格递增。区间内插值，超出范围时使用最近的端点转速。
     static final double[][] FLYWHEEL_RPM_BY_DISTANCE_INCHES = {};
-    // 【待校准】FLYWHEEL 和 FLYWHEEL_PIDF 共用的测试转速，按实车可承受的低转速填写。
+    // 【待校准】FLYWHEEL 固定功率测试。填 (0, 1] 内的低功率，查看飞轮轴的实际 RPM。
+    static final double FLYWHEEL_TEST_POWER = Double.NaN;
+    // 【待校准】FLYWHEEL_PIDF 闭环测试使用的目标轴速，单位 RPM。
     static final double FLYWHEEL_TEST_RPM = Double.NaN;
-    // 【待校准】机构允许的最高转速。预热、发射和测试转速都受此值限制。
+    // 【待校准】飞轮轴最高转速。限制闭环目标，固定功率测试实测达到此值时停止。
     static final double FLYWHEEL_MAX_RPM = Double.NaN;
     // 【待校准】实测值可偏离目标多少 RPM，以及要持续多少 ms 才算到速。启用发射时两项都须为正。
-    // 两台飞轮启用时，两路都进容差才开始计算持续时间。
+    // 轴速进入容差后开始计时，离开容差后重新计时。
     static final double FLYWHEEL_READY_TOLERANCE_RPM = Double.NaN;
     static final int FLYWHEEL_READY_DWELL_MS = 200;
 
-    // 【待校准】把 null 改成 new PIDFCoefficients(p, i, d, f)，按 P、I、D、F 顺序填实测参数。
-    // 调 PID 时把 F 填 0。FLYWHEEL_PIDF 使用这些系数，FLYWHEEL 使用控制器原有系数。
-    static final PIDFCoefficients FLYWHEEL_PRIMARY_PIDF = null;
-    // 【待校准】第二个飞轮可单独设置。留 null 时沿用 PRIMARY，单飞轮忽略此项。
-    static final PIDFCoefficients FLYWHEEL_SECONDARY_PIDF = null;
-    // 【待确认】调试验证后，可设为 true 让比赛预热和发射使用上面这组系数。
-    static final boolean FLYWHEEL_USE_TUNED_PIDF_IN_MATCH = false;
+    // 【待校准】共轴软件环使用一组 new PIDFCoefficients(p, i, d, f)，调试和比赛共用。
+    // 输入用轴速 RPM，时间用秒，输出为两台马达共用的 0 到 1 功率。
+    // P、F 单位是功率/RPM，I 是功率/(RPM·秒)，D 是功率·秒/RPM。调 PID 时令 F 为 0。
+    static final PIDFCoefficients FLYWHEEL_PIDF = null;
 
     private Config() {
     }
