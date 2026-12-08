@@ -19,7 +19,8 @@ final class Hardware {
     final Servo gate;
     final DcMotorEx flywheelPrimary;
     final DcMotorEx flywheelSecondary;
-    final DcMotorSimple intake;
+    final DcMotorSimple intakePrimary;
+    final DcMotorSimple intakeSecondary;
 
     private final List<String> errors = new ArrayList<>();
 
@@ -51,13 +52,20 @@ final class Hardware {
         flywheelPrimary = primary;
         flywheelSecondary = secondary;
 
-        DcMotorSimple intakeDevice = lookup(hardwareMap, DcMotorSimple.class, Config.INTAKE_NAME);
-        if (intakeDevice != null && (sharesDriveMotor(intakeDevice)
-                || intakeDevice == primary || intakeDevice == secondary)) {
-            errors.add("吸取与底盘或飞轮使用了同一设备");
-            intakeDevice = null;
+        DcMotorSimple intake1 = lookup(hardwareMap, DcMotorSimple.class, Config.INTAKE_NAME);
+        DcMotorSimple intake2 = lookup(hardwareMap, DcMotorSimple.class, Config.INTAKE_SECONDARY_NAME);
+        if (sharesDriveOrFlywheelMotor(intake1) || sharesDriveOrFlywheelMotor(intake2)
+                || (intake1 != null && intake1 == intake2)) {
+            errors.add("两路吸取、底盘或飞轮重复使用同一电机");
+            intake1 = null;
+            intake2 = null;
         }
-        intake = intakeDevice;
+        intakePrimary = intake1;
+        intakeSecondary = intake2;
+    }
+
+    private boolean sharesDriveOrFlywheelMotor(DcMotorSimple motor) {
+        return motor != null && (sharesDriveMotor(motor) || motor == flywheelPrimary || motor == flywheelSecondary);
     }
 
     private boolean sharesDriveMotor(DcMotorSimple motor) {

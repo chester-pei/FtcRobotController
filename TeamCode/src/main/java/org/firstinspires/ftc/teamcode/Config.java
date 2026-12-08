@@ -77,10 +77,12 @@ public final class Config {
     // 【待校准】放球位的舵机指令，范围 [0, 1]，须与挡球位不同。可用 GATE_OPEN 核对。
     static final double GATE_OPEN_POSITION = Double.NaN;
 
-    // 【待确认】吸取设备名，支持电机或连续旋转舵机。方向要使正功率带球进入机构。
+    // 【待确认】两台吸取马达在机器人硬件配置中的名称。分别设置方向，使正功率都把球送向 Gate。
     static final String INTAKE_NAME = "";
+    static final String INTAKE_SECONDARY_NAME = "";
     static final DcMotorSimple.Direction INTAKE_DIRECTION = null;
-    // 【待校准】左肩键普通收球时的正转功率，范围 (0, 1]。
+    static final DcMotorSimple.Direction INTAKE_SECONDARY_DIRECTION = null;
+    // 【待校准】左肩键普通收球时两台马达共用的正转功率，范围 (0, 1]。
     static final double INTAKE_POWER = Double.NaN;
     // 【待校准】短反转功率填正数 (0, 1]，程序会取负号。时长单位为 ms，0 表示关闭短反转。
     static final double INTAKE_REVERSE_POWER = Double.NaN;
@@ -95,13 +97,14 @@ public final class Config {
     // 【待校准】从下发挡球指令到 Gate 实物关好的等待时间，单位 ms。开赛后和放球后都要等完才收球。
     // 开门等待、送料时长和关门等待都须填正值。0 表示尚未标定。
     static final long GATE_CLOSE_DELAY_MS = 0;
-    // 【待校准】发射时吸取电机的正转送料功率，范围 (0, 1]。NaN 沿用 INTAKE_POWER。
+    // 【待校准】发射时两台吸取马达共用的正转送料功率，范围 (0, 1]。NaN 沿用 INTAKE_POWER。
     static final double SHOT_FEED_POWER = Double.NaN;
     // 【待校准】停吸取或完成短反转后等待飞轮到速的上限，填正值，单位 ms。超时后 Gate 保持关闭。
     static final long SHOT_READY_TIMEOUT_MS = 0;
 
-    // 【待确认】带编码器的飞轮电机数量。0 禁用；1 只填 PRIMARY，2 再填 SECONDARY。
-    static final int FLYWHEEL_MOTOR_COUNT = 0;
+    // 本车使用两台带编码器的飞轮电机。两台的名称、方向和每圈计数都要填写。
+    // 调试时可用 0 禁用，或用 1 只启用 PRIMARY。
+    static final int FLYWHEEL_MOTOR_COUNT = 2;
     static final String FLYWHEEL_PRIMARY_NAME = "";
     static final String FLYWHEEL_SECONDARY_NAME = "";
     // 【待确认】分别填写 FORWARD 或 REVERSE，使命令的正转方向把球送出。

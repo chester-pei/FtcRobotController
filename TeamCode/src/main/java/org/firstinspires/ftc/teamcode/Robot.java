@@ -37,7 +37,7 @@ public final class Robot {
         turret = new Turret(hardware.turret);
         gate = new Gate(hardware.gate);
         flywheel = new Flywheel(hardware.flywheelPrimary, hardware.flywheelSecondary);
-        intake = new Intake(hardware.intake);
+        intake = new Intake(hardware.intakePrimary, hardware.intakeSecondary);
         shot = new ShotSequence(intake, gate, flywheel);
         localization = new PinpointLocalization(hardwareMap, Config.PINPOINT_NAME,
                 Config.X_POD_OFFSET_MM, Config.Y_POD_OFFSET_MM, Config.POD_TICKS_PER_MM,
