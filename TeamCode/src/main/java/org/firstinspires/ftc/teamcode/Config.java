@@ -109,7 +109,7 @@ public final class Config {
     static final double FLYWHEEL_PRIMARY_TICKS_PER_REV = Double.NaN;
     static final double FLYWHEEL_SECONDARY_TICKS_PER_REV = Double.NaN;
 
-    // 【待校准】固定预热转速，单位 RPM。NaN 时跟随当前计划的发射转速。
+    // 【待校准】TeleOp 第一次按 A 后的固定预热转速，单位 RPM。NaN 时跟随当前计划的发射转速。
     static final double FLYWHEEL_PREHEAT_RPM = Double.NaN;
     // 【待校准】距离表留空时使用的固定发射转速，单位 RPM。
     static final double FLYWHEEL_MATCH_RPM = Double.NaN;

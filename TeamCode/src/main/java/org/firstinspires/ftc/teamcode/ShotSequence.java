@@ -16,6 +16,7 @@ final class ShotSequence {
     private long phaseStartedNanos;
     private double lockedShotRpm = Double.NaN;
     private boolean started;
+    private boolean preheatRequested;
     private boolean gateFault;
     private boolean intakeOwned;
     private String status = "未启动";
@@ -26,7 +27,7 @@ final class ShotSequence {
         this.flywheel = flywheel;
     }
 
-    void start(double plannedRpm) {
+    void start() {
         if (started) {
             return;
         }
@@ -36,7 +37,6 @@ final class ShotSequence {
             return;
         }
         enter(Phase.CLOSING_GATE, "等待 Gate 关到挡球位");
-        flywheel.setTargetRpm(preheatRpm(plannedRpm));
     }
 
     void update(boolean shootPressedEdge, boolean intakeHeld, double plannedRpm) {
@@ -54,6 +54,8 @@ final class ShotSequence {
             waitForGateClose();
         }
         if (phase == Phase.IDLE && shootPressedEdge) {
+            // 第一次按 A 启动预热；此后的两次发射之间维持预热。
+            preheatRequested = true;
             beginShot(plannedRpm);
         }
 
@@ -91,6 +93,7 @@ final class ShotSequence {
                 status = "已结束";
             }
             started = false;
+            preheatRequested = false;
             phase = Phase.IDLE;
             lockedShotRpm = Double.NaN;
         }
@@ -101,6 +104,7 @@ final class ShotSequence {
         telemetry.addData("发射阶段", phase);
         telemetry.addData("发射状态", status);
         telemetry.addData("发射启用", Config.SHOOTING_ENABLED);
+        telemetry.addData("飞轮预热已请求", preheatRequested);
         if (Double.isFinite(lockedShotRpm)) {
             telemetry.addData("本次锁定转速 (RPM)", "%.0f", lockedShotRpm);
         }
@@ -235,6 +239,7 @@ final class ShotSequence {
 
     private void failGate(String message) {
         gateFault = true;
+        preheatRequested = false;
         lockedShotRpm = Double.NaN;
         phase = Phase.IDLE;
         status = message;
@@ -263,7 +268,10 @@ final class ShotSequence {
         return System.nanoTime() - phaseStartedNanos >= milliseconds * NANOS_PER_MILLISECOND;
     }
 
-    private static double preheatRpm(double plannedRpm) {
+    private double preheatRpm(double plannedRpm) {
+        if (!preheatRequested) {
+            return 0;
+        }
         double rpm = Double.isNaN(Config.FLYWHEEL_PREHEAT_RPM)
                 ? plannedRpm : Config.FLYWHEEL_PREHEAT_RPM;
         return Double.isNaN(rpm) ? 0 : rpm;

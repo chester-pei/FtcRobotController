@@ -64,7 +64,7 @@ public final class CompetitionTeleOp extends OpMode {
 
     private void showStatus() {
         telemetry.addData("Gamepad 1", "Left stick: drive | Right stick: turn | RB: auto/front lock");
-        telemetry.addData("Gamepad 1 mechanisms", "A: shoot once | Hold LB: intake");
+        telemetry.addData("Gamepad 1 mechanisms", "A: spin up and shoot | Hold LB: intake");
         robot.addTelemetry(telemetry);
         telemetry.update();
     }

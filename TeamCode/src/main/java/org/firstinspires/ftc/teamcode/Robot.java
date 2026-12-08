@@ -47,7 +47,7 @@ public final class Robot {
     public void beginMatch() {
         localization.finishMatchInitialization();
         updateAim();
-        shot.start(plannedShotRpm);
+        shot.start();
         turret.startMatch();
         drive.start();
     }
