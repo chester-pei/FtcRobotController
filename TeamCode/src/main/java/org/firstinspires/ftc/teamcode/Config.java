@@ -85,7 +85,7 @@ public final class Config {
 
     // 【待确认】吸取、Gate 和飞轮单项验证后再设为 true，启用 A 键的发射流程。
     static final boolean SHOOTING_ENABLED = false;
-    // 【待校准】从下发开门指令到 Gate 实物开到放球位的等待时间，单位 ms。结束后才启动送料。
+    // 【待校准】发送放球位置给 Gate 舵机后，等待机构实际到位再送料。填入实测耗时，单位 ms。
     static final long GATE_OPEN_DELAY_MS = 0;
     // 【待校准】从送料电机正转开始计时，单位 ms。计满后先停送料，再关 Gate。
     static final long SHOT_FEED_MS = 0;
