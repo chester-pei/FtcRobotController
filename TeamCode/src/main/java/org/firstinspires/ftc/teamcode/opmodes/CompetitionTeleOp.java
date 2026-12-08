@@ -47,11 +47,9 @@ public final class CompetitionTeleOp extends OpMode {
             intakeButtonArmed = true;
         }
 
-        robot.updateLocalization();
         // 底盘接口的正方向依次为前、左、逆时针。
-        robot.drive(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x);
-        robot.updateMatchTurret(toggleFrontLock);
-        robot.updateMatchMechanisms(shootPressedEdge, intakeButtonArmed && intakeButton);
+        robot.updateMatch(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x,
+                toggleFrontLock, shootPressedEdge, intakeButtonArmed && intakeButton);
         showStatus();
     }
 

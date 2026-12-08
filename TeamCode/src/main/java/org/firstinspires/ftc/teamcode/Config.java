@@ -75,7 +75,9 @@ public final class Config {
     static final double TURRET_SECONDARY_LEFT_POSITION = Double.NaN;
     // 【待校准】共用角度指令变化上限，单位为炮台轴的度/秒。
     static final double TURRET_DEGREES_PER_SECOND = Double.NaN;
-    // 【待校准】无角度反馈时的到位估计，使用轴角指令容差与实测机构稳定时间。
+    // 【待校准】开局首次命令正前方后，机构从最远可用角度回正并稳定的实测时间，单位 ms。
+    static final long TURRET_STARTUP_SETTLE_MS = 0;
+    // 【待校准】正常追踪的到位估计，使用轴角指令容差与实测机构稳定时间。
     static final double TURRET_READY_TOLERANCE_DEGREES = Double.NaN;
     static final long TURRET_READY_DWELL_MS = 0;
 

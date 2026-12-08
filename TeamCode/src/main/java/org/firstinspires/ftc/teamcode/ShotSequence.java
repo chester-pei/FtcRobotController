@@ -54,19 +54,22 @@ final class ShotSequence {
         if (phase == Phase.CLOSING_GATE) {
             waitForGateClose();
         }
-        String aimIssue = shotAimIssue(target, turretAim);
+        double shotRpm = Double.isFinite(lockedShotRpm) ? lockedShotRpm : plannedRpm;
+        String shotIssue = shotAimIssue(target, turretAim);
+        if (shotIssue == null) {
+            shotIssue = flywheel.targetIssue(shotRpm);
+        }
         if (shootPressedEdge) {
             // 首次按 A 就开始预热。只有空闲阶段才接受放球请求。
             preheatRequested = true;
             if (phase == Phase.IDLE) {
-                beginShot(plannedRpm, aimIssue);
+                beginShot(shotIssue);
             }
         }
 
         boolean shooting = phase != Phase.IDLE && phase != Phase.CLOSING_GATE;
-        double shotRpm = Double.isFinite(lockedShotRpm) ? lockedShotRpm : plannedRpm;
-        if (shooting && (aimIssue != null || !validRpm(shotRpm))) {
-            finishShot((aimIssue == null ? "当前发射转速无效" : aimIssue) + "，本次取消");
+        if (shooting && shotIssue != null) {
+            finishShot(shotIssue + "，本次取消");
             if (!gateFault) {
                 flywheel.setTargetRpm(preheatRpm(plannedRpm));
                 flywheel.update();
@@ -118,17 +121,13 @@ final class ShotSequence {
                 Config.GATE_OPEN_DELAY_MS, Config.SHOT_FEED_MS, Config.GATE_CLOSE_DELAY_MS);
     }
 
-    private void beginShot(double plannedRpm, String aimIssue) {
+    private void beginShot(String shotIssue) {
         if (!Config.SHOOTING_ENABLED) {
             status = "发射尚未启用";
             return;
         }
-        if (aimIssue != null) {
-            status = aimIssue + "，本次取消";
-            return;
-        }
-        if (!validRpm(plannedRpm)) {
-            status = "当前无有效发射转速，请检查定位或转速配置";
+        if (shotIssue != null) {
+            status = shotIssue + "，本次取消";
             return;
         }
         if (!validShotConfiguration() || !gate.isBlockingCommanded() || !gate.canRelease()
@@ -205,7 +204,9 @@ final class ShotSequence {
                 }
                 break;
             case FEEDING:
-                if (phaseElapsed(Config.SHOT_FEED_MS)) {
+                if (!turretReady) {
+                    finishShot("送料时炮台失去稳定，本次取消");
+                } else if (phaseElapsed(Config.SHOT_FEED_MS)) {
                     finishShot("送料结束，等待 Gate 关门");
                 }
                 break;
@@ -305,10 +306,6 @@ final class ShotSequence {
         double rpm = Double.isNaN(Config.FLYWHEEL_PREHEAT_RPM)
                 ? plannedRpm : Config.FLYWHEEL_PREHEAT_RPM;
         return Double.isNaN(rpm) ? 0 : rpm;
-    }
-
-    private static boolean validRpm(double rpm) {
-        return Double.isFinite(rpm) && rpm > 0;
     }
 
     private static boolean validShotConfiguration() {

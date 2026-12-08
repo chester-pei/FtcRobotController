@@ -7,6 +7,8 @@ final class Turret {
 
     enum AimState {
         NOT_CONFIGURED("请校准双舵机炮台、机械角度和限位"),
+        STARTUP_NOT_CONFIGURED("请标定炮台开局回正等待时间"),
+        STARTUP_CENTERING("炮台开局回正，等待机构稳定"),
         FORWARD_LOCKED("炮台回正固定"),
         INVALID_TARGET("定位或瞄准目标无效"),
         OUT_OF_RANGE("目标角超出炮台机械范围"),
@@ -31,6 +33,8 @@ final class Turret {
     private Mode mode = Mode.AUTO;
     private AimState aimState = AimState.NOT_CONFIGURED;
     private boolean pairConfigured;
+    private boolean startupPending;
+    private long startupCommandNanos;
     private boolean outputFailed;
     private double commandedDegrees = Double.NaN;
     private double primaryPosition = Double.NaN;
@@ -48,7 +52,10 @@ final class Turret {
     void startMatch() {
         mode = Mode.AUTO;
         pairConfigured = hasCalibratedPath();
-        setAimState(pairConfigured ? AimState.INVALID_TARGET : AimState.NOT_CONFIGURED);
+        startupPending = pairConfigured;
+        startupCommandNanos = 0;
+        stableSinceNanos = 0;
+        setAimState(pairConfigured ? AimState.STARTUP_CENTERING : AimState.NOT_CONFIGURED);
     }
 
     void updateMatch(boolean toggleFrontLock, double targetDegrees) {
@@ -61,6 +68,9 @@ final class Turret {
         }
 
         long now = System.nanoTime();
+        if (startupPending && !finishStartupCentering(now)) {
+            return;
+        }
         if (mode == Mode.FORWARD_LOCK) {
             setAimState(AimState.FORWARD_LOCKED);
             moveToward(0, now);
@@ -168,6 +178,31 @@ final class Turret {
         status = state.description;
     }
 
+    private boolean finishStartupCentering(long now) {
+        if (Config.TURRET_STARTUP_SETTLE_MS <= 0) {
+            setAimState(AimState.STARTUP_NOT_CONFIGURED);
+            return false;
+        }
+
+        if (startupCommandNanos == 0) {
+            // 初始实际角度未知。发一次正前方指令，再按实测最长回正耗时等待。
+            setAimState(AimState.STARTUP_CENTERING);
+            writePair(0);
+            if (!outputFailed) {
+                startupCommandNanos = System.nanoTime();
+            }
+            return false;
+        }
+        if ((now - startupCommandNanos) / 1_000_000L < Config.TURRET_STARTUP_SETTLE_MS) {
+            return false;
+        }
+
+        startupPending = false;
+        // 回正等待时间不计入自动跟踪的第一步转动。
+        lastUpdateNanos = now;
+        return true;
+    }
+
     private void updateEstimatedReadiness(double targetDegrees, long now) {
         double tolerance = Config.TURRET_READY_TOLERANCE_DEGREES;
         if (!Double.isFinite(tolerance) || tolerance <= 0 || Config.TURRET_READY_DWELL_MS <= 0) {
@@ -191,7 +226,7 @@ final class Turret {
 
     private void moveToward(double targetDegrees, long now) {
         if (!Double.isFinite(commandedDegrees)) {
-            // 首次输出使用已确认的正前方标定，两路共用同一个轴角。
+            // 独立调试入口从已标定的正前方开始。比赛入口先完成开局回正。
             writePair(0);
         } else {
             double dt = Math.min(.1, Math.max(0, (now - lastUpdateNanos) * 1e-9));

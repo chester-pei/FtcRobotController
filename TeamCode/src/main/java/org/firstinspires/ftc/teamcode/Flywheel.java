@@ -42,18 +42,30 @@ final class Flywheel {
         status = configured ? "待启动" : issue;
     }
 
+    // 仅检查目标能否执行。ShotSequence 可以在停止吸取前调用。
+    String targetIssue(double rpm) {
+        if (faulted || !configured) {
+            return status;
+        }
+        if (!positiveFinite(rpm)) {
+            return "飞轮目标转速无效";
+        }
+        if (rpm > Config.FLYWHEEL_MAX_RPM) {
+            return "飞轮目标转速超出上限";
+        }
+        return validGains ? null : "请配置飞轮轴 PIDF";
+    }
+
     void setTargetRpm(double rpm) {
-        if (rpm == 0 || faulted) {
+        if (rpm == 0) {
             stop();
             return;
         }
-        if (!configured) {
-            return;
-        }
-        if (!positiveFinite(rpm) || rpm > Config.FLYWHEEL_MAX_RPM || !validGains) {
+        String issue = targetIssue(rpm);
+        if (issue != null) {
             stop();
             if (!faulted) {
-                status = validGains ? "飞轮目标转速无效" : "请配置飞轮轴 PIDF";
+                status = issue;
             }
             return;
         }

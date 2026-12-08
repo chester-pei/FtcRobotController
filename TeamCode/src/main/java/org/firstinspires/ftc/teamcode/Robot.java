@@ -76,15 +76,12 @@ public final class Robot {
         }
     }
 
-    public void drive(double forward, double left, double counterclockwise) {
+    public void updateMatch(double forward, double left, double counterclockwise,
+                            boolean toggleFrontLock, boolean shootPressed, boolean intakeHeld) {
+        // 同一轮先读 Pinpoint，再用同一目标更新炮台和发射状态。
+        updateLocalization();
         drive.drive(forward, left, counterclockwise);
-    }
-
-    public void updateMatchTurret(boolean toggleFrontLock) {
         turret.updateMatch(toggleFrontLock, aimTarget.degrees);
-    }
-
-    public void updateMatchMechanisms(boolean shootPressed, boolean intakeHeld) {
         shot.update(shootPressed, intakeHeld, plannedShotRpm, aimTarget, turret.aimState());
     }
 
