@@ -14,6 +14,7 @@ final class ShotSequence {
 
     private Phase phase = Phase.IDLE;
     private long phaseStartedNanos;
+    private double lockedShotRpm = Double.NaN;
     private boolean started;
     private boolean gateFault;
     private boolean intakeOwned;
@@ -25,7 +26,7 @@ final class ShotSequence {
         this.flywheel = flywheel;
     }
 
-    void start() {
+    void start(double plannedRpm) {
         if (started) {
             return;
         }
@@ -35,10 +36,10 @@ final class ShotSequence {
             return;
         }
         enter(Phase.CLOSING_GATE, "等待 Gate 关到挡球位");
-        flywheel.setTargetRpm(preheatRpm());
+        flywheel.setTargetRpm(preheatRpm(plannedRpm));
     }
 
-    void update(boolean shootPressedEdge, boolean intakeHeld) {
+    void update(boolean shootPressedEdge, boolean intakeHeld, double plannedRpm) {
         if (!started) {
             return;
         }
@@ -53,20 +54,30 @@ final class ShotSequence {
             waitForGateClose();
         }
         if (phase == Phase.IDLE && shootPressedEdge) {
-            beginShot();
+            beginShot(plannedRpm);
         }
 
         boolean shooting = phase != Phase.IDLE && phase != Phase.CLOSING_GATE;
-        flywheel.setTargetRpm(shooting ? Config.FLYWHEEL_MATCH_RPM : preheatRpm());
+        double shotRpm = Double.isFinite(lockedShotRpm) ? lockedShotRpm : plannedRpm;
+        if (shooting && !validRpm(shotRpm)) {
+            finishShot("当前发射转速无效，本次取消");
+            if (!gateFault) {
+                flywheel.setTargetRpm(preheatRpm(plannedRpm));
+                flywheel.update();
+            }
+            return;
+        }
+
+        flywheel.setTargetRpm(shooting ? shotRpm : preheatRpm(plannedRpm));
         flywheel.update();
 
         if (!shooting) {
             updateManualIntake(phase == Phase.IDLE && intakeHeld);
-        } else if (!flywheel.isRunningAtTarget(Config.FLYWHEEL_MATCH_RPM)) {
+        } else if (!flywheel.isRunningAtTarget(shotRpm)) {
             flywheel.stop();
             finishShot("飞轮无法维持发射指令，本次取消");
         } else {
-            advanceShot();
+            advanceShot(shotRpm);
         }
     }
 
@@ -81,6 +92,7 @@ final class ShotSequence {
             }
             started = false;
             phase = Phase.IDLE;
+            lockedShotRpm = Double.NaN;
         }
         flywheel.stop();
     }
@@ -89,13 +101,20 @@ final class ShotSequence {
         telemetry.addData("发射阶段", phase);
         telemetry.addData("发射状态", status);
         telemetry.addData("发射启用", Config.SHOOTING_ENABLED);
+        if (Double.isFinite(lockedShotRpm)) {
+            telemetry.addData("本次锁定转速 (RPM)", "%.0f", lockedShotRpm);
+        }
         telemetry.addData("开门等待 / 送料 / 关门等待 (ms)", "%d / %d / %d",
                 Config.GATE_OPEN_DELAY_MS, Config.SHOT_FEED_MS, Config.GATE_CLOSE_DELAY_MS);
     }
 
-    private void beginShot() {
+    private void beginShot(double plannedRpm) {
         if (!Config.SHOOTING_ENABLED) {
             status = "发射尚未启用";
+            return;
+        }
+        if (!validRpm(plannedRpm)) {
+            status = "当前无有效发射转速，请检查定位或转速配置";
             return;
         }
         if (!validShotConfiguration() || !gate.isBlockingCommanded() || !gate.canRelease()
@@ -128,7 +147,7 @@ final class ShotSequence {
         }
     }
 
-    private void advanceShot() {
+    private void advanceShot(double shotRpm) {
         switch (phase) {
             case PREPARING:
                 if (Config.INTAKE_REVERSE_MS > 0) {
@@ -140,7 +159,7 @@ final class ShotSequence {
                     enter(Phase.REVERSING, "吸取反转");
                 } else {
                     enter(Phase.WAITING_READY, "等待飞轮实测到速");
-                    openWhenReady();
+                    openWhenReady(shotRpm);
                 }
                 break;
             case REVERSING:
@@ -154,7 +173,7 @@ final class ShotSequence {
                 }
                 break;
             case WAITING_READY:
-                openWhenReady();
+                openWhenReady(shotRpm);
                 break;
             case OPENING_GATE:
                 if (phaseElapsed(Config.GATE_OPEN_DELAY_MS)) {
@@ -177,11 +196,13 @@ final class ShotSequence {
         }
     }
 
-    private void openWhenReady() {
+    private void openWhenReady(double shotRpm) {
         if (phaseElapsed(Config.SHOT_READY_TIMEOUT_MS)) {
             finishShot("等待飞轮到速超时，本次取消");
-        } else if (flywheel.isReadyFor(Config.FLYWHEEL_MATCH_RPM)) {
+        } else if (flywheel.isReadyFor(shotRpm)) {
             if (gate.open()) {
+                // Gate 开始转动后，锁住本次放球的转速，直到送料结束。
+                lockedShotRpm = shotRpm;
                 enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
             } else {
                 // 放球指令失败后，立即尝试恢复挡球并锁定比赛机构。
@@ -192,6 +213,7 @@ final class ShotSequence {
     }
 
     private void finishShot(String message) {
+        lockedShotRpm = Double.NaN;
         stopOwnedIntake();
         boolean alreadyBlocking = gate.isBlockingCommanded();
         if (!gate.block()) {
@@ -213,6 +235,7 @@ final class ShotSequence {
 
     private void failGate(String message) {
         gateFault = true;
+        lockedShotRpm = Double.NaN;
         phase = Phase.IDLE;
         status = message;
         stopOwnedIntake();
@@ -240,15 +263,18 @@ final class ShotSequence {
         return System.nanoTime() - phaseStartedNanos >= milliseconds * NANOS_PER_MILLISECOND;
     }
 
-    private static double preheatRpm() {
+    private static double preheatRpm(double plannedRpm) {
         double rpm = Double.isNaN(Config.FLYWHEEL_PREHEAT_RPM)
-                ? Config.FLYWHEEL_MATCH_RPM : Config.FLYWHEEL_PREHEAT_RPM;
+                ? plannedRpm : Config.FLYWHEEL_PREHEAT_RPM;
         return Double.isNaN(rpm) ? 0 : rpm;
     }
 
+    private static boolean validRpm(double rpm) {
+        return Double.isFinite(rpm) && rpm > 0;
+    }
+
     private static boolean validShotConfiguration() {
-        return Double.isFinite(Config.FLYWHEEL_MATCH_RPM) && Config.FLYWHEEL_MATCH_RPM > 0
-                && Double.isFinite(Config.FLYWHEEL_READY_TOLERANCE_RPM)
+        return Double.isFinite(Config.FLYWHEEL_READY_TOLERANCE_RPM)
                 && Config.FLYWHEEL_READY_TOLERANCE_RPM > 0 && Config.FLYWHEEL_READY_DWELL_MS > 0
                 && validDuration(Config.SHOT_READY_TIMEOUT_MS)
                 && validDuration(Config.GATE_OPEN_DELAY_MS) && validDuration(Config.SHOT_FEED_MS)

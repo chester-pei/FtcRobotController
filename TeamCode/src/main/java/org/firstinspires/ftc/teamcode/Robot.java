@@ -17,8 +17,12 @@ public final class Robot {
     private final Intake intake;
     private final ShotSequence shot;
     private final PinpointLocalization localization;
+    private final ShotRpmLookup rpmLookup = new ShotRpmLookup(
+            Config.FLYWHEEL_RPM_BY_DISTANCE_INCHES, Config.FLYWHEEL_MAX_RPM);
 
     private double targetDegrees = Double.NaN;
+    private double targetDistanceInches = Double.NaN;
+    private double plannedShotRpm = Double.NaN;
     private boolean gateTestStarted;
     private boolean gateOpenTestRequested;
     private boolean stopped;
@@ -42,16 +46,37 @@ public final class Robot {
 
     public void beginMatch() {
         localization.finishMatchInitialization();
-        shot.start();
+        updateAim();
+        shot.start(plannedShotRpm);
         turret.startMatch();
         drive.start();
     }
 
     public void updateLocalization() {
         localization.update();
-        targetDegrees = Aim.targetDegrees(localization.pose(),
+        updateAim();
+    }
+
+    private void updateAim() {
+        Aim.Target target = Aim.solve(localization.pose(),
                 Config.TARGET_X_INCHES, Config.TARGET_Y_INCHES,
                 Config.TURRET_FORWARD_INCHES, Config.TURRET_LEFT_INCHES);
+        targetDegrees = target.degrees;
+        targetDistanceInches = target.distanceInches;
+
+        if (!rpmLookup.isEnabled()) {
+            plannedShotRpm = Config.FLYWHEEL_MATCH_RPM;
+            return;
+        }
+
+        double nextRpm = rpmLookup.rpmForDistance(targetDistanceInches);
+        double tolerance = Config.FLYWHEEL_READY_TOLERANCE_RPM;
+        double deadbandRpm = Double.isFinite(tolerance) && tolerance > 0 ? tolerance / 2 : 0;
+        // 滤掉轻微定位波动，避免因为微小转速变化不停重置到速计时。
+        if (!Double.isFinite(nextRpm) || !Double.isFinite(plannedShotRpm)
+                || Math.abs(nextRpm - plannedShotRpm) > deadbandRpm) {
+            plannedShotRpm = nextRpm;
+        }
     }
 
     public void drive(double forward, double left, double counterclockwise) {
@@ -63,7 +88,7 @@ public final class Robot {
     }
 
     public void updateMatchMechanisms(boolean shootPressed, boolean intakeHeld) {
-        shot.update(shootPressed, intakeHeld);
+        shot.update(shootPressed, intakeHeld, plannedShotRpm);
     }
 
     public void runTuning(Config.TuningTest test) {
@@ -124,6 +149,7 @@ public final class Robot {
                 Config.TURRET_FORWARD_INCHES, Config.TURRET_LEFT_INCHES);
         telemetry.addData("炮台", turret.status());
         telemetry.addData("炮台目标角 (°)", "%.1f", targetDegrees);
+        telemetry.addData("炮台到目标距离 (in)", "%.1f", targetDistanceInches);
         telemetry.addData("炮台舵机下发值", "%.4f", turret.commandedPosition());
         telemetry.addData("炮台右/中/左舵机标定", "%.4f / %.4f / %.4f",
                 Config.TURRET_RIGHT_POSITION, Config.TURRET_CENTER_POSITION, Config.TURRET_LEFT_POSITION);
@@ -131,9 +157,10 @@ public final class Robot {
                 Config.TURRET_RIGHT_DEGREES, Config.TURRET_LEFT_DEGREES);
         telemetry.addData("炮台指令变化率 (/s)", "%.3f", Config.TURRET_POSITION_PER_SECOND);
         flywheel.addTelemetry(telemetry);
-        telemetry.addData("飞轮预热/发射/测试/上限 (RPM)", "%.0f / %.0f / %.0f / %.0f",
-                Config.FLYWHEEL_PREHEAT_RPM, Config.FLYWHEEL_MATCH_RPM,
-                Config.FLYWHEEL_TEST_RPM, Config.FLYWHEEL_MAX_RPM);
+        telemetry.addData("飞轮转速配置", rpmLookup.status());
+        telemetry.addData("计划发射转速 (RPM)", "%.0f", plannedShotRpm);
+        telemetry.addData("飞轮固定预热/测试/上限 (RPM)", "%.0f / %.0f / %.0f",
+                Config.FLYWHEEL_PREHEAT_RPM, Config.FLYWHEEL_TEST_RPM, Config.FLYWHEEL_MAX_RPM);
         intake.addTelemetry(telemetry);
         shot.addTelemetry(telemetry);
         telemetry.addData("Gate", gate.status());

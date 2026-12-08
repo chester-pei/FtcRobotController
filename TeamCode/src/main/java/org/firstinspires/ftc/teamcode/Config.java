@@ -109,10 +109,13 @@ public final class Config {
     static final double FLYWHEEL_PRIMARY_TICKS_PER_REV = Double.NaN;
     static final double FLYWHEEL_SECONDARY_TICKS_PER_REV = Double.NaN;
 
-    // 【待校准】飞轮轴转速，单位 RPM。预热值填 NaN 时沿用发射转速。
+    // 【待校准】固定预热转速，单位 RPM。NaN 时跟随当前计划的发射转速。
     static final double FLYWHEEL_PREHEAT_RPM = Double.NaN;
-    // 【待校准】实际发射的目标转速。
+    // 【待校准】距离表留空时使用的固定发射转速，单位 RPM。
     static final double FLYWHEEL_MATCH_RPM = Double.NaN;
+    // 【待校准】每行填写 {炮台轴心到瞄准点的水平距离（英寸）, 实测所需转速（RPM）}。
+    // 至少填写两行，距离从近到远严格递增。区间内插值，超出范围时使用最近的端点转速。
+    static final double[][] FLYWHEEL_RPM_BY_DISTANCE_INCHES = {};
     // 【待校准】只用于 Robot Tuning 的 FLYWHEEL 单项测试，按实车可承受的低转速填写。
     static final double FLYWHEEL_TEST_RPM = Double.NaN;
     // 【待校准】机构允许的最高转速。预热、发射和测试转速都受此值限制。
