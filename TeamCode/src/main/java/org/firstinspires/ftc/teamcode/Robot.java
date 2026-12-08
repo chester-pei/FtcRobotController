@@ -20,8 +20,7 @@ public final class Robot {
     private final ShotRpmLookup rpmLookup = new ShotRpmLookup(
             Config.FLYWHEEL_RPM_BY_DISTANCE_INCHES, Config.FLYWHEEL_MAX_RPM);
 
-    private double targetDegrees = Double.NaN;
-    private double targetDistanceInches = Double.NaN;
+    private Aim.Target aimTarget = Aim.INVALID;
     private double plannedShotRpm = Double.NaN;
     private boolean gateTestStarted;
     private boolean gateOpenTestRequested;
@@ -34,7 +33,7 @@ public final class Robot {
     public Robot(HardwareMap hardwareMap, boolean initializeFieldPose) {
         hardware = new Hardware(hardwareMap);
         drive = new Drive(hardware);
-        turret = new Turret(hardware.turret);
+        turret = new Turret(hardware.turret, hardware.turretSecondary);
         gate = new Gate(hardware.gate);
         flywheel = new Flywheel(hardware.flywheelPrimary, hardware.flywheelSecondary);
         intake = new Intake(hardware.intakePrimary, hardware.intakeSecondary);
@@ -58,18 +57,16 @@ public final class Robot {
     }
 
     private void updateAim() {
-        Aim.Target target = Aim.solve(localization.pose(),
+        aimTarget = Aim.solve(localization.pose(),
                 Config.TARGET_X_INCHES, Config.TARGET_Y_INCHES,
                 Config.TURRET_FORWARD_INCHES, Config.TURRET_LEFT_INCHES);
-        targetDegrees = target.degrees;
-        targetDistanceInches = target.distanceInches;
 
         if (!rpmLookup.isEnabled()) {
             plannedShotRpm = Config.FLYWHEEL_MATCH_RPM;
             return;
         }
 
-        double nextRpm = rpmLookup.rpmForDistance(targetDistanceInches);
+        double nextRpm = rpmLookup.rpmForDistance(aimTarget.distanceInches);
         double tolerance = Config.FLYWHEEL_READY_TOLERANCE_RPM;
         double deadbandRpm = Double.isFinite(tolerance) && tolerance > 0 ? tolerance / 2 : 0;
         // 滤掉轻微定位波动，避免因为微小转速变化不停重置到速计时。
@@ -84,15 +81,21 @@ public final class Robot {
     }
 
     public void updateMatchTurret(boolean toggleFrontLock) {
-        turret.updateMatch(toggleFrontLock, targetDegrees);
+        turret.updateMatch(toggleFrontLock, aimTarget.degrees);
     }
 
     public void updateMatchMechanisms(boolean shootPressed, boolean intakeHeld) {
-        shot.update(shootPressed, intakeHeld, plannedShotRpm);
+        shot.update(shootPressed, intakeHeld, plannedShotRpm, aimTarget, turret.aimState());
     }
 
     public void runTuning(Config.TuningTest test) {
         switch (test) {
+            case TURRET_PRIMARY_CENTER:
+                turret.tuneSingleCenter(false);
+                break;
+            case TURRET_SECONDARY_CENTER:
+                turret.tuneSingleCenter(true);
+                break;
             case TURRET_CENTER:
                 turret.tuneCenter();
                 break;
@@ -152,14 +155,13 @@ public final class Robot {
         telemetry.addData("炮台转轴 前/左 (in)", "%.2f / %.2f",
                 Config.TURRET_FORWARD_INCHES, Config.TURRET_LEFT_INCHES);
         telemetry.addData("炮台", turret.status());
-        telemetry.addData("炮台目标角 (°)", "%.1f", targetDegrees);
-        telemetry.addData("炮台到目标距离 (in)", "%.1f", targetDistanceInches);
-        telemetry.addData("炮台舵机下发值", "%.4f", turret.commandedPosition());
-        telemetry.addData("炮台右/中/左舵机标定", "%.4f / %.4f / %.4f",
-                Config.TURRET_RIGHT_POSITION, Config.TURRET_CENTER_POSITION, Config.TURRET_LEFT_POSITION);
+        telemetry.addData("炮台自动目标角 / 下发轴角 (°)", "%.1f / %.1f",
+                aimTarget.degrees, turret.commandedDegrees());
+        telemetry.addData("炮台到目标距离 (in)", "%.1f", aimTarget.distanceInches);
+        telemetry.addData("炮台主 / 辅舵机下发值", "%.4f / %.4f", turret.primaryPosition(), turret.secondaryPosition());
         telemetry.addData("炮台右/左限位 (°)", "%.1f / %.1f",
                 Config.TURRET_RIGHT_DEGREES, Config.TURRET_LEFT_DEGREES);
-        telemetry.addData("炮台指令变化率 (/s)", "%.3f", Config.TURRET_POSITION_PER_SECOND);
+        telemetry.addData("炮台轴角变化率 (°/s)", "%.1f", Config.TURRET_DEGREES_PER_SECOND);
         flywheel.addTelemetry(telemetry);
         telemetry.addData("飞轮转速配置", rpmLookup.status());
         telemetry.addData("计划发射转速 (RPM)", "%.0f", plannedShotRpm);

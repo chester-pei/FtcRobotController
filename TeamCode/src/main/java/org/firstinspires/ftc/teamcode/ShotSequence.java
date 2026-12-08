@@ -39,7 +39,8 @@ final class ShotSequence {
         enter(Phase.CLOSING_GATE, "等待 Gate 关到挡球位");
     }
 
-    void update(boolean shootPressedEdge, boolean intakeHeld, double plannedRpm) {
+    void update(boolean shootPressedEdge, boolean intakeHeld, double plannedRpm,
+                Aim.Target target, Turret.AimState turretAim) {
         if (!started) {
             return;
         }
@@ -53,18 +54,19 @@ final class ShotSequence {
         if (phase == Phase.CLOSING_GATE) {
             waitForGateClose();
         }
+        String aimIssue = shotAimIssue(target, turretAim);
         if (shootPressedEdge) {
             // 首次按 A 就开始预热。只有空闲阶段才接受放球请求。
             preheatRequested = true;
             if (phase == Phase.IDLE) {
-                beginShot(plannedRpm);
+                beginShot(plannedRpm, aimIssue);
             }
         }
 
         boolean shooting = phase != Phase.IDLE && phase != Phase.CLOSING_GATE;
         double shotRpm = Double.isFinite(lockedShotRpm) ? lockedShotRpm : plannedRpm;
-        if (shooting && !validRpm(shotRpm)) {
-            finishShot("当前发射转速无效，本次取消");
+        if (shooting && (aimIssue != null || !validRpm(shotRpm))) {
+            finishShot((aimIssue == null ? "当前发射转速无效" : aimIssue) + "，本次取消");
             if (!gateFault) {
                 flywheel.setTargetRpm(preheatRpm(plannedRpm));
                 flywheel.update();
@@ -81,7 +83,7 @@ final class ShotSequence {
             flywheel.stop();
             finishShot("飞轮无法维持发射指令，本次取消");
         } else {
-            advanceShot(shotRpm);
+            advanceShot(shotRpm, turretAim == Turret.AimState.READY_ESTIMATED);
         }
     }
 
@@ -106,6 +108,8 @@ final class ShotSequence {
         telemetry.addData("发射阶段", phase);
         telemetry.addData("发射状态", status);
         telemetry.addData("发射启用", Config.SHOOTING_ENABLED);
+        telemetry.addData("实测有效射距 (in)", "%.1f 至 %.1f",
+                Config.SHOT_MIN_DISTANCE_INCHES, Config.SHOT_MAX_DISTANCE_INCHES);
         telemetry.addData("飞轮预热已请求", preheatRequested);
         if (Double.isFinite(lockedShotRpm)) {
             telemetry.addData("本次锁定转速 (RPM)", "%.0f", lockedShotRpm);
@@ -114,9 +118,13 @@ final class ShotSequence {
                 Config.GATE_OPEN_DELAY_MS, Config.SHOT_FEED_MS, Config.GATE_CLOSE_DELAY_MS);
     }
 
-    private void beginShot(double plannedRpm) {
+    private void beginShot(double plannedRpm, String aimIssue) {
         if (!Config.SHOOTING_ENABLED) {
             status = "发射尚未启用";
+            return;
+        }
+        if (aimIssue != null) {
+            status = aimIssue + "，本次取消";
             return;
         }
         if (!validRpm(plannedRpm)) {
@@ -153,7 +161,7 @@ final class ShotSequence {
         }
     }
 
-    private void advanceShot(double shotRpm) {
+    private void advanceShot(double shotRpm, boolean turretReady) {
         switch (phase) {
             case PREPARING:
                 if (Config.INTAKE_REVERSE_MS > 0) {
@@ -164,25 +172,30 @@ final class ShotSequence {
                     }
                     enter(Phase.REVERSING, "吸取反转");
                 } else {
-                    enter(Phase.WAITING_READY, "等待飞轮实测到速");
-                    openWhenReady(shotRpm);
+                    enter(Phase.WAITING_READY, "等待炮台和飞轮就绪");
+                    openWhenReady(shotRpm, turretReady);
                 }
                 break;
             case REVERSING:
                 if (phaseElapsed(Config.INTAKE_REVERSE_MS)) {
                     if (stopOwnedIntake()) {
-                        // 下一轮使用停反转后重新读取的转速，再决定是否放球。
-                        enter(Phase.WAITING_READY, "等待飞轮实测到速");
+                        // 下一轮使用停反转后重新读取的瞄准状态和转速。
+                        enter(Phase.WAITING_READY, "等待炮台和飞轮就绪");
                     } else {
                         finishShot("反转后停吸取失败，本次取消");
                     }
                 }
                 break;
             case WAITING_READY:
-                openWhenReady(shotRpm);
+                openWhenReady(shotRpm, turretReady);
                 break;
             case OPENING_GATE:
-                if (phaseElapsed(Config.GATE_OPEN_DELAY_MS)) {
+                // 开门期间每轮复检，延时结束的那一轮也要满足条件。
+                if (!turretReady) {
+                    finishShot("开门后炮台失去稳定，本次取消");
+                } else if (!flywheel.isReadyFor(shotRpm)) {
+                    finishShot("开门后飞轮轴速失去到速状态，本次取消");
+                } else if (phaseElapsed(Config.GATE_OPEN_DELAY_MS)) {
                     intakeOwned = true;
                     if (intake.setPower(feedPower())) {
                         enter(Phase.FEEDING, "Gate 开门等待结束，正转送料");
@@ -202,20 +215,35 @@ final class ShotSequence {
         }
     }
 
-    private void openWhenReady(double shotRpm) {
+    private void openWhenReady(double shotRpm, boolean turretReady) {
+        String waitingFor = turretReady ? "飞轮实测到速" : "炮台估计到位";
         if (phaseElapsed(Config.SHOT_READY_TIMEOUT_MS)) {
-            finishShot("等待飞轮到速超时，本次取消");
-        } else if (flywheel.isReadyFor(shotRpm)) {
-            if (gate.open()) {
-                // Gate 开始转动后，锁住本次放球的转速，直到送料结束。
-                lockedShotRpm = shotRpm;
-                enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
-            } else {
-                // 放球指令失败后，立即尝试恢复挡球并锁定比赛机构。
-                gate.block();
-                failGate("Gate 放球失败，请重新初始化");
-            }
+            finishShot("等待" + waitingFor + "超时，本次取消");
+        } else if (!turretReady || !flywheel.isReadyFor(shotRpm)) {
+            status = "等待" + waitingFor;
+        } else if (gate.open()) {
+            // Gate 开始转动后锁住本次转速。炮台继续跟踪同一个场地目标。
+            lockedShotRpm = shotRpm;
+            enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
+        } else {
+            gate.block();
+            failGate("Gate 放球失败，请重新初始化");
         }
+    }
+
+    private static String shotAimIssue(Aim.Target target, Turret.AimState turretAim) {
+        if (!Double.isFinite(target.degrees) || !Double.isFinite(target.distanceInches)) {
+            return Turret.AimState.INVALID_TARGET.description;
+        }
+        double minRange = Config.SHOT_MIN_DISTANCE_INCHES;
+        double maxRange = Config.SHOT_MAX_DISTANCE_INCHES;
+        if (!Double.isFinite(minRange) || !Double.isFinite(maxRange) || minRange <= 0 || minRange >= maxRange) {
+            return "请配置实测有效射距";
+        }
+        if (target.distanceInches < minRange || target.distanceInches > maxRange) {
+            return "目标距离超出实测射距";
+        }
+        return turretAim.isTracking() ? null : turretAim.description;
     }
 
     private void finishShot(String message) {

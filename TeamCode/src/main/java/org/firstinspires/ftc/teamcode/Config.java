@@ -15,7 +15,8 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
  */
 public final class Config {
     public enum TuningTest {
-        NONE, PINPOINT, TURRET_CENTER, TURRET_MIN, TURRET_MAX, GATE_BLOCK, GATE_OPEN, FLYWHEEL, FLYWHEEL_PIDF
+        NONE, PINPOINT, TURRET_PRIMARY_CENTER, TURRET_SECONDARY_CENTER,
+        TURRET_CENTER, TURRET_MIN, TURRET_MAX, GATE_BLOCK, GATE_OPEN, FLYWHEEL, FLYWHEEL_PIDF
     }
 
     // Robot Tuning 在按 START 后运行此项。NONE 表示只看遥测。
@@ -58,17 +59,25 @@ public final class Config {
     static final double TURRET_FORWARD_INCHES = Double.NaN;
     static final double TURRET_LEFT_INCHES = Double.NaN;
 
-    // 【待确认】使用位置模式舵机。名称须与机器人硬件配置一致。
+    // 【待确认】两只位置舵机驱动同一根炮台轴，名称须对应不同舵机端口。
     static final String TURRET_NAME = "";
-    // 【待校准】机械安全端点相对车头的实测角度，单位为度。车头为 0°，右负左正。
+    static final String TURRET_SECONDARY_NAME = "";
+    // 【待校准】1:2 齿轮传动后的炮台轴实测角度。车头为 0°，右负左正。
     static final double TURRET_RIGHT_DEGREES = Double.NaN;
     static final double TURRET_LEFT_DEGREES = Double.NaN;
-    // 【待校准】右端、正前方、左端对应的舵机指令值，范围 [0, 1]。正前方值须在两端值之间。
+    // 【待校准】主、辅助舵机各自的右端、正前方、左端指令，范围 [0, 1]。
+    // 右和左指炮台轴方向；镜像安装可使两只舵机的指令增减方向相反。
     static final double TURRET_RIGHT_POSITION = Double.NaN;
     static final double TURRET_CENTER_POSITION = Double.NaN;
     static final double TURRET_LEFT_POSITION = Double.NaN;
-    // 【待校准】归一化舵机指令每秒最多变化多少，范围 (0, 1]。这是指令变化率。
-    static final double TURRET_POSITION_PER_SECOND = Double.NaN;
+    static final double TURRET_SECONDARY_RIGHT_POSITION = Double.NaN;
+    static final double TURRET_SECONDARY_CENTER_POSITION = Double.NaN;
+    static final double TURRET_SECONDARY_LEFT_POSITION = Double.NaN;
+    // 【待校准】共用角度指令变化上限，单位为炮台轴的度/秒。
+    static final double TURRET_DEGREES_PER_SECOND = Double.NaN;
+    // 【待校准】无角度反馈时的到位估计，使用轴角指令容差与实测机构稳定时间。
+    static final double TURRET_READY_TOLERANCE_DEGREES = Double.NaN;
+    static final long TURRET_READY_DWELL_MS = 0;
 
     // 【待确认】机器人硬件配置中 Gate 位置舵机的名称。
     static final String GATE_NAME = "";
@@ -99,8 +108,11 @@ public final class Config {
     static final long GATE_CLOSE_DELAY_MS = 0;
     // 【待校准】发射时两台吸取马达共用的正转送料功率，范围 (0, 1]。NaN 沿用 INTAKE_POWER。
     static final double SHOT_FEED_POWER = Double.NaN;
-    // 【待校准】停吸取或完成短反转后等待飞轮到速的上限，填正值，单位 ms。超时后 Gate 保持关闭。
+    // 【待校准】停吸取或完成短反转后等待炮台和飞轮就绪的上限，填正值，单位 ms。
     static final long SHOT_READY_TIMEOUT_MS = 0;
+    // 【待校准】飞轮固定/动态转速都使用实测有效射距，单位是炮台轴到目标的水平距离（英寸）。
+    static final double SHOT_MIN_DISTANCE_INCHES = Double.NaN;
+    static final double SHOT_MAX_DISTANCE_INCHES = Double.NaN;
 
     // 本车是单飞轮、两台马达共轴。两台都填名称和方向，编码器只读 PRIMARY。
     // 调试时可用 0 禁用，或用 1 只启用 PRIMARY。
@@ -111,7 +123,8 @@ public final class Config {
     static final DcMotorSimple.Direction FLYWHEEL_PRIMARY_DIRECTION = null;
     static final DcMotorSimple.Direction FLYWHEEL_SECONDARY_DIRECTION = null;
 
-    // 【待校准】飞轮轴转一圈时，主马达编码器增加的计数。按飞轮轴计算，计入齿轮或皮带传动比。
+    // 【待校准】实车直流马达为 goBILDA 5000-0002-0001。转动飞轮轴一圈，读取主马达编码器增加的计数。
+    // 按飞轮到马达的实际传动计数，炮台舵机的 1:2 齿轮比独立标定。
     static final double FLYWHEEL_PRIMARY_TICKS_PER_REV = Double.NaN;
 
     // 【待校准】TeleOp 第一次按 A 后的固定预热转速，单位 RPM。NaN 时跟随当前计划的发射转速。

@@ -16,6 +16,7 @@ final class Hardware {
     final DcMotor backLeft;
     final DcMotor backRight;
     final Servo turret;
+    final Servo turretSecondary;
     final Servo gate;
     final DcMotorEx flywheelPrimary;
     final DcMotorEx flywheelSecondary;
@@ -31,14 +32,17 @@ final class Hardware {
         backRight = lookup(hardwareMap, DcMotor.class, Config.BACK_RIGHT_NAME);
 
         Servo turretServo = lookup(hardwareMap, Servo.class, Config.TURRET_NAME);
+        Servo turretSecond = lookup(hardwareMap, Servo.class, Config.TURRET_SECONDARY_NAME);
         Servo gateServo = lookup(hardwareMap, Servo.class, Config.GATE_NAME);
-        if (turretServo != null && turretServo == gateServo) {
-            errors.add("炮台和 Gate 指向同一舵机");
+        boolean gateConflict = sameServoPort(turretServo, gateServo) || sameServoPort(turretSecond, gateServo);
+        if (sameServoPort(turretServo, turretSecond) || gateConflict) {
+            errors.add("炮台两路和 Gate 必须使用各自的舵机端口");
             turretServo = null;
-            gateServo = null;
+            turretSecond = null;
         }
         turret = turretServo;
-        gate = gateServo;
+        turretSecondary = turretSecond;
+        gate = gateConflict ? null : gateServo;
 
         DcMotorEx primary = Config.FLYWHEEL_MOTOR_COUNT >= 1 && Config.FLYWHEEL_MOTOR_COUNT <= 2
                 ? lookup(hardwareMap, DcMotorEx.class, Config.FLYWHEEL_PRIMARY_NAME) : null;
@@ -62,6 +66,12 @@ final class Hardware {
         }
         intakePrimary = intake1;
         intakeSecondary = intake2;
+    }
+
+    private static boolean sameServoPort(Servo first, Servo second) {
+        return first != null && second != null && (first == second
+                || (first.getController() != null && first.getController() == second.getController()
+                && first.getPortNumber() == second.getPortNumber()));
     }
 
     private boolean sharesDriveOrFlywheelMotor(DcMotorSimple motor) {

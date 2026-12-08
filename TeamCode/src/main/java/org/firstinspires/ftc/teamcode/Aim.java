@@ -16,7 +16,7 @@ public final class Aim {
         }
     }
 
-    private static final Target INVALID = new Target(Double.NaN, Double.NaN);
+    static final Target INVALID = new Target(Double.NaN, Double.NaN);
 
     private Aim() {
     }
