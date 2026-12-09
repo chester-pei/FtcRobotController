@@ -71,6 +71,10 @@ final class ShotSequence {
             enter(Phase.IDLE, "已等待 Gate 关门，可收球");
         }
         preheatEnabled &= !stopPreheatPressedEdge;
+        if (isAimPointLocked()
+                && (turretAim == Turret.AimState.UNWINDING || turretAim == Turret.AimState.OUT_OF_RANGE)) {
+            cancelShotForTurret(turretAim);
+        }
         if (shootPressedEdge && phase == Phase.IDLE) {
             beginShot(plannedRpm, target, turretAim);
         }
@@ -193,6 +197,16 @@ final class ShotSequence {
             default:
                 break;
         }
+    }
+
+    private void cancelShotForTurret(Turret.AimState turretAim) {
+        boolean gateWasOpen = phase == Phase.OPENING_GATE || phase == Phase.FEEDING;
+        intake.stopForShot();
+        gate.block();
+        if (!preheatEnabled) {
+            flywheel.stop();
+        }
+        enter(gateWasOpen ? Phase.CLOSING_GATE : Phase.IDLE, turretAim.description + "，取消本次发射");
     }
 
     private boolean tryOpenGateAtSpeed() {
