@@ -131,7 +131,7 @@ public final class Config {
     static final double TURRET_SECONDARY_LEFT_POSITION = Double.NaN;
     // 【待校准】共用角度指令变化上限，单位为炮台轴的度/秒。
     static final double TURRET_DEGREES_PER_SECOND = Double.NaN;
-    // 打开 Gate 前允许的炮台指令角误差，初值需按实车标定。
+    // 炮台跟踪和解缠结束判断使用的指令角容差，单位为度。
     static final double TURRET_AIM_TOLERANCE_DEGREES = 2;
 
     // 【待确认】机器人硬件配置中 Gate 位置舵机的名称。
@@ -172,8 +172,6 @@ public final class Config {
     static final long GATE_CLOSE_DELAY_MS = 0;
     // 【待校准】发射时两台吸取马达共用的正转送料功率，范围 (0, 1]。NaN 沿用 INTAKE_POWER。
     static final double SHOT_FEED_POWER = Double.NaN;
-    // 【待校准】停吸取或完成短反转后等待开 Gate 条件齐备的上限，填正值，单位 ms。
-    static final long SHOT_READY_TIMEOUT_MS = 0;
     // 【待校准】飞轮固定/动态转速都使用实测有效射距，单位是炮台轴到目标的水平距离（英寸）。
     static final double SHOT_MIN_DISTANCE_INCHES = Double.NaN;
     static final double SHOT_MAX_DISTANCE_INCHES = Double.NaN;
@@ -200,7 +198,7 @@ public final class Config {
     static final double FLYWHEEL_TEST_RPM = Double.NaN;
     // 【待校准】飞轮轴闭环目标的最高转速。
     static final double FLYWHEEL_MAX_RPM = Double.NaN;
-    // 【待校准】开 Gate 前允许实测轴速偏离目标的 RPM，填正值。进容差的那一轮即可开门。
+    // 【待校准】遥测显示飞轮到速所用的误差容差，单位 RPM。
     static final double FLYWHEEL_READY_TOLERANCE_RPM = Double.NaN;
 
     // 【待校准】共轴软件环使用一组 new PIDFCoefficients(p, i, d, f)，调试和比赛共用。

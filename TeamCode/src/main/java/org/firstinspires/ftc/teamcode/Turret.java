@@ -22,10 +22,6 @@ final class Turret {
             this.description = description;
             this.cancelsShot = cancelsShot;
         }
-
-        boolean isTracking() {
-            return this == TRACKING;
-        }
     }
 
     private final Servo primary;

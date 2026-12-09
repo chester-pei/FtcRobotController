@@ -93,11 +93,7 @@ final class Flywheel {
         }
     }
 
-    boolean hasReadyCalibration() {
-        return readyCheckEnabled;
-    }
-
-    boolean isReady() {
+    private boolean isReady() {
         return readyCheckEnabled && targetRpm > 0 && shaftRpm > 0
                 && Math.abs(shaftRpm - targetRpm) <= Config.FLYWHEEL_READY_TOLERANCE_RPM;
     }
