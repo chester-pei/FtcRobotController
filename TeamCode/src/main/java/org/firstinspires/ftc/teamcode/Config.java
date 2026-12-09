@@ -59,7 +59,7 @@ public final class Config {
     static final DcMotorSimple.Direction BACK_LEFT_DIRECTION = null;
     static final DcMotorSimple.Direction BACK_RIGHT_DIRECTION = null;
     // 底盘功率上限，范围 (0, 1]，1.0 表示允许满功率输出。
-    static final double DRIVE_MAX_POWER = 1.0;
+    static final double DRIVE_MAX_POWER = 0.9;
 
     // 【待确认】机器人硬件配置中 Pinpoint 设备的名称。
     static final String PINPOINT_NAME = "";
