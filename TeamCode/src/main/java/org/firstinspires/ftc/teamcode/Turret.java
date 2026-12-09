@@ -64,6 +64,11 @@ final class Turret {
             return;
         }
 
+        // 瞄准解算将正后方归一为 -180°。左端能到 +180° 时也可用等效角。
+        if (targetDegrees == -180 && Config.TURRET_LEFT_DEGREES == 180
+                && (Config.TURRET_RIGHT_DEGREES > -180 || commandedDegrees > 0)) {
+            targetDegrees = 180;
+        }
         long now = System.nanoTime();
         if (unwindPhase == UnwindPhase.RETURNING_TO_CENTER) {
             moveToward(0, now);

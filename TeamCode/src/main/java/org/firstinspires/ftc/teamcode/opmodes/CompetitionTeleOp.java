@@ -85,8 +85,6 @@ public class CompetitionTeleOp extends OpMode {
 
     private void collectStatus() {
         telemetry.clear();
-        telemetry.addData("PS5 手柄 1", "左摇杆平移 · 右摇杆转向 · △ 切换驾驶坐标 · ○ 自动瞄准／回正锁定");
-        telemetry.addData("机构按键", "× 关闭预热 · R2 发射 · 按住 L2 收球 · □ Scoop");
         robot.addTelemetry(telemetry);
     }
 }

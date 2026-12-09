@@ -60,10 +60,6 @@ final class Flywheel {
         return targetRpm;
     }
 
-    double shaftRpm() {
-        return shaftRpm;
-    }
-
     void setTargetRpm(double rpm) {
         if (rpm == 0) {
             stop();
@@ -131,7 +127,6 @@ final class Flywheel {
         telemetry.addData("两台马达共用功率", "%.3f", commandedPower);
         telemetry.addData("飞轮轴目标/误差 (RPM)", "%.1f / %.1f", targetRpm, targetRpm - shaftRpm);
         telemetry.addData("飞轮轴到速", readyCheckEnabled ? (isReady() ? "是" : "否") : "未配置");
-        telemetry.addData("飞轮轴 PIDF", validGains ? pidf : "未填写或无效");
     }
 
     private double calculatePower(long now) {
