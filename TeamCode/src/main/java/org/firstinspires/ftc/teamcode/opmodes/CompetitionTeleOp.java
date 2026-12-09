@@ -15,6 +15,7 @@ public class CompetitionTeleOp extends OpMode {
     private boolean previousStopPreheatButton;
     private boolean previousShootButton;
     private boolean previousScoopButton;
+    private boolean previousFieldDriveButton;
 
     @Override
     public void init() {
@@ -45,6 +46,7 @@ public class CompetitionTeleOp extends OpMode {
         previousStopPreheatButton = gamepad1.cross;
         previousShootButton = gamepad1.right_trigger >= TRIGGER_THRESHOLD;
         previousScoopButton = gamepad1.square;
+        previousFieldDriveButton = gamepad1.triangle;
         robot.beginMatch();
     }
 
@@ -62,6 +64,11 @@ public class CompetitionTeleOp extends OpMode {
         boolean scoopButton = gamepad1.square;
         boolean toggleScoop = scoopButton && !previousScoopButton;
         previousScoopButton = scoopButton;
+        boolean fieldDriveButton = gamepad1.triangle;
+        if (fieldDriveButton && !previousFieldDriveButton) {
+            robot.toggleFieldCentricDrive();
+        }
+        previousFieldDriveButton = fieldDriveButton;
         // 底盘接口的正方向依次为前、左、逆时针。
         robot.updateMatch(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x,
                 toggleFrontLock, stopPreheatPressedEdge, shootPressedEdge,
@@ -78,7 +85,7 @@ public class CompetitionTeleOp extends OpMode {
 
     private void collectStatus() {
         telemetry.clear();
-        telemetry.addData("PS5 手柄 1", "左摇杆平移 · 右摇杆转向 · ○ 自动瞄准／回正锁定");
+        telemetry.addData("PS5 手柄 1", "左摇杆平移 · 右摇杆转向 · △ 切换驾驶坐标 · ○ 自动瞄准／回正锁定");
         telemetry.addData("机构按键", "× 关闭预热 · R2 发射 · 按住 L2 收球 · □ Scoop");
         robot.addTelemetry(telemetry);
     }

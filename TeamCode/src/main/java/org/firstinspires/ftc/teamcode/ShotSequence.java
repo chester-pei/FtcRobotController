@@ -28,6 +28,7 @@ final class ShotSequence {
     private final Intake intake;
     private final Gate gate;
     private final Flywheel flywheel;
+    private final ShotTiming timing = new ShotTiming();
     private final double minRange = Config.SHOT_MIN_DISTANCE_INCHES;
     private final double maxRange = Config.SHOT_MAX_DISTANCE_INCHES;
     private final boolean rangeConfigured = Double.isFinite(minRange) && Double.isFinite(maxRange)
@@ -35,6 +36,7 @@ final class ShotSequence {
 
     private Phase phase = Phase.INACTIVE;
     private long phaseStartedNanos;
+    private long gateOpenedNanos;
     private boolean preheatEnabled;
     private String status = "未启动";
 
@@ -127,9 +129,19 @@ final class ShotSequence {
         return phase.locksTarget;
     }
 
+    void setTimingFrame(FieldVelocity velocity, double targetDegrees, double commandedDegrees) {
+        timing.setFrame(velocity, targetDegrees, commandedDegrees);
+    }
+
+    double secondsUntilEstimatedRelease(long now) {
+        double elapsedMs = phase == Phase.OPENING_GATE || phase == Phase.FEEDING
+                ? (now - gateOpenedNanos) / (double) NANOS_PER_MILLISECOND : 0;
+        return Math.max(0, Config.RUN_AND_SHOOT_GATE_TO_RELEASE_MS - elapsedMs) / 1_000.0;
+    }
+
     void addTelemetry(Telemetry telemetry) {
         telemetry.addData("发射阶段", phase);
-        telemetry.addData("发射状态", status);
+        telemetry.addData("发射状态", phase == Phase.WAITING_TO_OPEN ? "等待开 Gate · " + status : status);
         telemetry.addData("发射启用", Config.SHOOTING_ENABLED);
         telemetry.addData("实测有效射距 (in)", "%.1f 至 %.1f",
                 Config.SHOT_MIN_DISTANCE_INCHES, Config.SHOT_MAX_DISTANCE_INCHES);
@@ -139,6 +151,7 @@ final class ShotSequence {
         }
         telemetry.addData("开门等待 / 送料 / 关门等待 (ms)", "%d / %d / %d",
                 Config.GATE_OPEN_DELAY_MS, Config.SHOT_FEED_MS, Config.GATE_CLOSE_DELAY_MS);
+        timing.addTelemetry(telemetry);
     }
 
     private void beginShot(double rpm, Turret.AimState turretAim) {
@@ -167,12 +180,13 @@ final class ShotSequence {
             return;
         }
 
+        timing.accept(System.nanoTime(), flywheel.shaftRpm());
         // 受理后锁定目标点，开门前可根据当前射距更新 RPM。
         if (Config.INTAKE_REVERSE_MS > 0) {
             intake.reverseForShot();
             enter(Phase.REVERSING, "吸取短反转");
         } else {
-            enter(Phase.WAITING_TO_OPEN, "等待开 Gate 条件齐备");
+            enter(Phase.WAITING_TO_OPEN, "条件未齐备");
         }
     }
 
@@ -239,7 +253,7 @@ final class ShotSequence {
                     endShot("取消本次发射", false);
                     break;
                 }
-                enter(Phase.WAITING_TO_OPEN, "等待开 Gate 条件齐备");
+                enter(Phase.WAITING_TO_OPEN, "条件未齐备");
                 advanceWaitingToOpen(plannedRpm, target, turretAim);
                 break;
             case WAITING_TO_OPEN:
@@ -248,6 +262,7 @@ final class ShotSequence {
             case OPENING_GATE:
                 intake.feed();
                 enter(Phase.FEEDING, "Gate 开门等待结束，正转送料");
+                timing.feed(phaseStartedNanos, flywheel.shaftRpm());
                 break;
             case FEEDING:
                 endShot("送料结束，等待 Gate 关门", intake.stop());
@@ -274,8 +289,10 @@ final class ShotSequence {
         if (issue == null) {
             gate.open();
             enter(Phase.OPENING_GATE, "等待 Gate 开到放球位");
+            gateOpenedNanos = phaseStartedNanos;
+            timing.openGate(gateOpenedNanos, flywheel.shaftRpm());
         } else {
-            status = "等待开 Gate · " + issue;
+            status = issue;
         }
     }
 

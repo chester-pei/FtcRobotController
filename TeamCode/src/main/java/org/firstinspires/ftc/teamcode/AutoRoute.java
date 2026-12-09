@@ -9,18 +9,20 @@ import org.firstinspires.ftc.robotcore.external.navigation.Pose2D;
 /** 按 Pinpoint 场地位姿顺序追踪 {X, Y, 航向} 路点。Robot 将计算结果交给 Drive。 */
 final class AutoRoute {
     static final class Command {
-        final double forward;
-        final double left;
-        final double turn;
+        double forward;
+        double left;
+        double turn;
 
-        Command(double forward, double left, double turn) {
+        private Command set(double forward, double left, double turn) {
             this.forward = forward;
             this.left = left;
             this.turn = turn;
+            return this;
         }
     }
 
-    private static final Command NO_MOTION = new Command(0, 0, 0);
+    // 只供 Robot 在同一轮写入底盘。下一轮会覆写。
+    private final Command command = new Command();
     private final double[][] waypoints;
     private int nextWaypoint;
     private String status;
@@ -40,11 +42,11 @@ final class AutoRoute {
 
     Command update(Pose2D pose) {
         if (nextWaypoint == waypoints.length) {
-            return NO_MOTION;
+            return command.set(0, 0, 0);
         }
         if (pose == null) {
             status = "没有有效 Pinpoint 位姿，暂停移动";
-            return NO_MOTION;
+            return command.set(0, 0, 0);
         }
 
         double x = pose.getX(DistanceUnit.INCH);
@@ -70,16 +72,16 @@ final class AutoRoute {
             double max = Config.AUTO_MAX_COMMAND;
             double scale = positionReached ? 0 : Math.min(Config.AUTO_TRANSLATION_GAIN, max / distance);
             double turn = Range.clip(headingError * Config.AUTO_TURN_GAIN, -max, max);
-            status = "前往路点 " + (nextWaypoint + 1) + " / " + waypoints.length;
-            return new Command(forward * scale, left * scale, turn);
+            status = null;
+            return command.set(forward * scale, left * scale, turn);
         }
 
         status = "AUTO 路线完成";
-        return NO_MOTION;
+        return command.set(0, 0, 0);
     }
 
     String status() {
-        return status;
+        return status == null ? "前往路点 " + (nextWaypoint + 1) + " / " + waypoints.length : status;
     }
 
     private static boolean settingsValid(double[][] waypoints) {

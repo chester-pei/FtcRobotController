@@ -161,6 +161,10 @@ public final class Config {
     static final boolean SHOOTING_ENABLED = false;
     // 【待校准】发送放球位置给 Gate 舵机后，等待机构实际到位再送料。填入实测耗时，单位 ms。
     static final long GATE_OPEN_DELAY_MS = 0;
+    // 【待校准】下发 Gate 开门指令到首球离开飞轮的实测毫秒数，包含开门等待与送料。
+    static final long RUN_AND_SHOOT_GATE_TO_RELEASE_MS = 0;
+    // 【待校准】球离开飞轮到到达目标的实测毫秒数，先用常用距离的值。两项均为正时启用补偿。
+    static final long RUN_AND_SHOOT_FLIGHT_MS = 0;
     // 【待校准】从送料电机正转开始计时，单位 ms。计满后先停送料，再关 Gate。
     static final long SHOT_FEED_MS = 0;
     // 【待校准】从下发挡球指令到 Gate 实物关好的等待时间，单位 ms。开赛后和放球后都要等完才收球。

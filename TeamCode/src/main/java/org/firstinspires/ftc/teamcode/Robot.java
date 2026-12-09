@@ -24,12 +24,17 @@ public final class Robot {
     private final Config.Opening opening;
     private final Pose2D configuredStartPose;
     private final TargetSelector targetSelector;
+    private final FieldVelocity fieldVelocity = new FieldVelocity();
+    private final ControlLoopTiming controlLoopTiming = new ControlLoopTiming();
+    private final boolean runAndShootConfigured = Config.RUN_AND_SHOOT_GATE_TO_RELEASE_MS > 0
+            && Config.RUN_AND_SHOOT_FLIGHT_MS > 0;
 
     private TargetSelector.Point aimPoint;
-    private Aim.Target aimTarget = Aim.INVALID;
+    private final Aim.Target aimTarget = new Aim.Target();
     private AutoRoute autoRoute;
     private double plannedShotRpm = Double.NaN;
     private boolean gateOpenTestRequested;
+    private boolean fieldCentricDrive;
     private boolean stopped;
 
     public Robot(HardwareMap hardwareMap) {
@@ -77,34 +82,67 @@ public final class Robot {
 
     public void updateLocalization() {
         localization.update();
-        updateAim();
+        Pose2D pose = localization.pose();
+        aimPoint = targetSelector.update(pose, shot.isAimPointLocked());
+        solveAim(pose, 0, 0);
     }
 
-    private void updateAim() {
-        aimPoint = targetSelector.update(localization.pose(), shot.isAimPointLocked());
-        aimTarget = aimPoint == null ? Aim.INVALID : Aim.solve(localization.pose(), aimPoint.x, aimPoint.y,
-                Config.TURRET_FORWARD_INCHES, Config.TURRET_LEFT_INCHES);
+    private void solveAim(Pose2D pose, double leadX, double leadY) {
+        if (aimPoint == null) {
+            aimTarget.invalidate();
+        } else {
+            Aim.solve(aimTarget, pose, aimPoint.x, aimPoint.y,
+                    Config.TURRET_FORWARD_INCHES, Config.TURRET_LEFT_INCHES, leadX, leadY);
+        }
 
-        plannedShotRpm = rpmLookup.isEnabled() ? rpmLookup.rpmForDistance(aimTarget.distanceInches)
+        plannedShotRpm = rpmLookup.isEnabled() ? rpmLookup.rpmForDistance(aimTarget.rpmDistanceInches)
                 : Config.FLYWHEEL_MATCH_RPM;
+    }
+
+    public void toggleFieldCentricDrive() {
+        fieldCentricDrive = !fieldCentricDrive;
     }
 
     public void updateMatch(double forward, double left, double counterclockwise,
                             boolean toggleFrontLock, boolean stopPreheatPressed, boolean shootPressed,
                             boolean intakeHeld, boolean toggleScoop) {
-        // 底盘用手柄指令直接更新。炮台和发射共用随后读到的同一帧位姿。
-        drive.drive(forward, left, counterclockwise);
-        updateLocalization();
+        long startedNanos = System.nanoTime();
+        // 车身方向驾驶可以直接写入四轮，Pinpoint 读取留给后续计算。
+        if (!fieldCentricDrive) {
+            drive.drive(forward, left, counterclockwise);
+        }
+        localization.update();
+        Pose2D pose = localization.pose();
+        long poseReadNanos = System.nanoTime();
+        if (fieldCentricDrive) {
+            if (pose == null) {
+                drive.drive(forward, left, counterclockwise);
+            } else {
+                drive.driveFieldRelative(forward, left, counterclockwise, pose.getHeading(AngleUnit.RADIANS));
+            }
+        }
+        fieldVelocity.update(pose, poseReadNanos);
+        aimPoint = targetSelector.update(pose, shot.isAimPointLocked());
+        if (runAndShootConfigured && fieldVelocity.isAvailable()) {
+            // 这轮位姿、速度和预计出球时间采用同一个采样时刻。
+            double leadSeconds = shot.secondsUntilEstimatedRelease(poseReadNanos)
+                    + Config.RUN_AND_SHOOT_FLIGHT_MS / 1_000.0;
+            solveAim(pose, fieldVelocity.x() * leadSeconds, fieldVelocity.y() * leadSeconds);
+        } else {
+            solveAim(pose, 0, 0);
+        }
         try {
             turret.updateMatch(toggleFrontLock, aimTarget.degrees);
         } catch (RuntimeException failure) {
             shot.handleOutputFailure(failure);
             throw failure;
         }
+        shot.setTimingFrame(fieldVelocity, aimTarget.degrees, turret.commandedDegrees());
         shot.update(stopPreheatPressed, shootPressed, intakeHeld, plannedShotRpm, aimTarget, turret.aimState());
         if (toggleScoop) {
             scoop.toggle();
         }
+        controlLoopTiming.record(startedNanos, System.nanoTime());
     }
 
     public void beginAuto() {
@@ -114,9 +152,13 @@ public final class Robot {
     }
 
     public void updateAuto() {
+        long startedNanos = System.nanoTime();
         localization.update();
-        AutoRoute.Command command = autoRoute.update(localization.pose());
+        Pose2D pose = localization.pose();
+        aimPoint = targetSelector.update(pose, false);
+        AutoRoute.Command command = autoRoute.update(pose);
         drive.drive(command.forward, command.left, command.turn);
+        controlLoopTiming.record(startedNanos, System.nanoTime());
     }
 
     public Runnable beginTuning(Config.TuningTest test) {
@@ -153,15 +195,18 @@ public final class Robot {
     }
 
     public void addTelemetry(Telemetry telemetry) {
+        controlLoopTiming.addTelemetry(telemetry);
+        Pose2D pose = localization.pose();
         if (autoRoute != null) {
-            // AUTO 控制循环只计算路线，瞄准预览随遥测更新。
-            updateAim();
+            // AUTO 已在控制循环选靶。遥测只计算该目标的瞄准预览。
+            solveAim(pose, 0, 0);
             telemetry.addData("AUTO 路线", autoRoute.status());
         }
         telemetry.addData("硬件", hardware.status());
         telemetry.addData("底盘", drive.status());
         telemetry.addData("Pinpoint", localization.status());
-        Pose2D pose = localization.pose();
+        telemetry.addData("驾驶坐标", fieldCentricDrive
+                ? (pose == null ? "车身方向（等待场地位姿）" : "场地方向") : "车身方向");
         if (pose != null) {
             telemetry.addData("位姿 X/Y/航向 (in/°)", "%.2f / %.2f / %.1f",
                     pose.getX(DistanceUnit.INCH), pose.getY(DistanceUnit.INCH),
@@ -181,6 +226,12 @@ public final class Robot {
         telemetry.addData("炮台自动目标角 / 下发轴角 (°)", "%.1f / %.1f",
                 aimTarget.degrees, turret.commandedDegrees());
         telemetry.addData("炮台到目标距离 (in)", "%.1f", aimTarget.distanceInches);
+        telemetry.addData("场地速度 X/Y (in/s)", "%.1f / %.1f", fieldVelocity.x(), fieldVelocity.y());
+        if (runAndShootConfigured && fieldVelocity.isAvailable()) {
+            telemetry.addData("跑打转速查表距离 (in)", "%.1f", aimTarget.rpmDistanceInches);
+        } else {
+            telemetry.addData("跑打补偿", runAndShootConfigured ? "等待有效速度" : "待标定开门至出球时间和飞行时间");
+        }
         telemetry.addData("炮台主 / 辅舵机下发值", "%.4f / %.4f", turret.primaryPosition(), turret.secondaryPosition());
         telemetry.addData("炮台右/左限位 (°)", "%.1f / %.1f",
                 Config.TURRET_RIGHT_DEGREES, Config.TURRET_LEFT_DEGREES);

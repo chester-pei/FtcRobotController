@@ -31,6 +31,7 @@ final class TargetSelector {
     private final Point openingPoint;
     private Point currentHalf;
     private Point selected;
+    private boolean crossedBoundary;
 
     TargetSelector(Config.OpeningTarget initialTarget) {
         if (initialTarget == Config.OpeningTarget.HIGH) {
@@ -53,28 +54,30 @@ final class TargetSelector {
     void reset() {
         currentHalf = null;
         selected = openingPoint;
+        crossedBoundary = false;
     }
 
     Point update(Pose2D pose, boolean locked) {
         if (issue != null) {
             return null;
         }
-        if (axis != null && pose != null && !locked) {
+        if (axis != null && pose != null) {
             double position = axis == Config.TargetSwitchAxis.X
                     ? pose.getX(DistanceUnit.INCH) : pose.getY(DistanceUnit.INCH);
-            // 开局指定的目标可能在另一半场。只有车实际跨线后才按新半场换靶。
             if (currentHalf == null) {
                 currentHalf = position >= boundary ? high : low;
-                if (selected == null) {
-                    selected = currentHalf;
-                }
             } else if (currentHalf == low && position >= boundary + hysteresis) {
                 currentHalf = high;
-                selected = high;
+                crossedBoundary = true;
             } else if (currentHalf == high && position < boundary - hysteresis) {
                 currentHalf = low;
-                selected = low;
+                crossedBoundary = true;
             }
+        }
+        // 锁靶只冻结本次目标。车辆所在半场照常更新，锁靶结束后立即应用。
+        // 已指定开局目标时，第一次实际跨线后才使用半场目标。
+        if (!locked && (selected == null || crossedBoundary)) {
+            selected = currentHalf;
         }
         return selected;
     }

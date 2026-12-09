@@ -60,6 +60,10 @@ final class Flywheel {
         return targetRpm;
     }
 
+    double shaftRpm() {
+        return shaftRpm;
+    }
+
     void setTargetRpm(double rpm) {
         if (rpm == 0) {
             stop();
