@@ -32,7 +32,6 @@ public final class Robot {
     private AutoRoute autoRoute;
     private double plannedShotRpm = Double.NaN;
     private boolean gateOpenTestRequested;
-    private boolean fieldCentricDrive;
     private boolean stopped;
 
     public Robot(HardwareMap hardwareMap) {
@@ -96,28 +95,14 @@ public final class Robot {
                 : Config.FLYWHEEL_MATCH_RPM;
     }
 
-    public void toggleFieldCentricDrive() {
-        fieldCentricDrive = !fieldCentricDrive;
-    }
-
     public void updateMatch(double forward, double left, double counterclockwise,
                             boolean toggleFrontLock, boolean stopPreheatPressed, boolean shootPressed,
                             boolean intakeHeld, boolean toggleScoop) {
         // 车身方向驾驶可以直接写入四轮，Pinpoint 读取留给后续计算。
-        if (!fieldCentricDrive) {
-            drive.drive(forward, left, counterclockwise);
-        }
+        drive.drive(forward, left, counterclockwise);
         localization.update();
         Pose2D pose = localization.pose();
         long poseReadNanos = System.nanoTime();
-        if (fieldCentricDrive) {
-            if (pose == null) {
-                // 没有航向时暂停场地平移，右摇杆转向仍按车身坐标执行。
-                drive.drive(0, 0, counterclockwise);
-            } else {
-                drive.driveFieldRelative(forward, left, counterclockwise, pose.getHeading(AngleUnit.RADIANS));
-            }
-        }
         fieldVelocity.update(pose, poseReadNanos);
         aimPoint = targetSelector.update(pose, shot.isAimPointLocked());
         if (runAndShootConfigured && fieldVelocity.isAvailable()) {
@@ -206,8 +191,6 @@ public final class Robot {
             telemetry.addData("AUTO 路线", autoRoute.status());
             return;
         }
-        telemetry.addData("驾驶坐标", fieldCentricDrive
-                ? (pose == null ? "场地方向（平移暂停，△ 切回车身方向）" : "场地方向") : "车身方向");
         telemetry.addData("炮台", turret.status());
         telemetry.addData("炮台自动目标角 / 下发轴角 (°)", "%.1f / %.1f",
                 aimTarget.degrees, turret.commandedDegrees());

@@ -65,12 +65,6 @@ final class Drive {
         status = "就绪";
     }
 
-    void driveFieldRelative(double fieldX, double fieldY, double counterclockwise, double headingRadians) {
-        double cos = Math.cos(headingRadians);
-        double sin = Math.sin(headingRadians);
-        drive(cos * fieldX + sin * fieldY, -sin * fieldX + cos * fieldY, counterclockwise);
-    }
-
     private void writeMecanumPower(double forward, double left, double counterclockwise) {
         motors[0].setPower(forward - left - counterclockwise);
         motors[1].setPower(forward + left + counterclockwise);

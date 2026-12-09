@@ -20,12 +20,12 @@
 
 | 入口 | 操作 |
 |---|---|
-| `BIOBUZZ TeleOp` / `BIOBUZZ TeleOp B` | 单独练习从方案 A / B 的固定起点初始化。PS5 手柄 1 左摇杆平移，右摇杆横轴转向。`△` 切换车身方向和场地方向，`○` 切换自动瞄准和回正锁定，`×` 关闭飞轮预热，`R2` 发射，按住 `L2` 收球，`□` 切换 Scoop。 |
+| `BIOBUZZ TeleOp` / `BIOBUZZ TeleOp B` | 单独练习从方案 A / B 的固定起点初始化。PS5 手柄 1 左摇杆按车身方向平移，右摇杆横轴转向。`○` 切换自动瞄准和回正锁定，`×` 关闭飞轮预热，`R2` 发射，按住 `L2` 收球，`□` 切换 Scoop。 |
 | `Robot Tuning` | 在源码中设置 `TUNING_TEST` 后编译部署。按 `INIT` 查看配置，按 `START` 执行单项调试。`NONE` 查看当前位姿和飞轮读数。 |
 | `BIOBUZZ Auto` / `BIOBUZZ Auto B` | 从方案 A / B 的起点执行对应路点，结束时保存开局方案和 Pinpoint 位姿。 |
 | `BIOBUZZ TeleOp AUTO` | 两个 AUTO 都预选此入口。TeleOp 继承开局方案和 Pinpoint 场地位姿。 |
 
-炮台端点超出可转范围或位姿不可用时，自动瞄准暂停更新舵机指令，回正仍可使用。场地方向模式丢失位姿时暂停平移，右摇杆仍能转向。位姿恢复后继续场地平移，也可按 `△` 切回车身方向。比赛开局让车静止在配置的起点，等 Pinpoint 读回起始位姿并显示 READY 再按 START。读回位置与起点相差须在 0.5 英寸内，航向须在 2° 内。若开赛时起点尚未确认，仍可用车身方向驾驶和炮台回正。若遥测提示 Pinpoint 丢失场地基准，回到已知起点重新初始化。
+炮台端点超出可转范围或位姿不可用时，自动瞄准暂停更新舵机指令，手动驾驶和炮台回正仍可使用。比赛开局让车静止在配置的起点，等 Pinpoint 读回起始位姿并显示 READY 再按 START。读回位置与起点相差须在 0.5 英寸内，航向须在 2° 内。若遥测提示 Pinpoint 丢失场地基准，回到已知起点重新初始化。
 
 `Robot Tuning` 的可选项为 `NONE`、`TURRET_PRIMARY_CENTER`、`TURRET_SECONDARY_CENTER`、`TURRET_CENTER`、`TURRET_MIN`（右端）、`TURRET_MAX`（左端）、`GATE_BLOCK`、`GATE_OPEN`、`SCOOP_RETRACT`、`SCOOP_DEPLOY` 和 `FLYWHEEL_PIDF`。单只舵机找正前方时先解除同轴机械耦合。连接后按正前方、右端和左端分别测试成对动作。首次成对指令从正前方开始，随后按炮台轴角变化率移动。遥测显示指令轴角和两路舵机下发值。
 

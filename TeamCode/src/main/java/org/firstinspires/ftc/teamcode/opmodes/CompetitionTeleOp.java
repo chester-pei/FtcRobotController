@@ -15,7 +15,6 @@ public class CompetitionTeleOp extends OpMode {
     private boolean previousStopPreheatButton;
     private boolean previousShootButton;
     private boolean previousScoopButton;
-    private boolean previousFieldDriveButton;
 
     @Override
     public void init() {
@@ -46,7 +45,6 @@ public class CompetitionTeleOp extends OpMode {
         previousStopPreheatButton = gamepad1.cross;
         previousShootButton = gamepad1.right_trigger >= TRIGGER_THRESHOLD;
         previousScoopButton = gamepad1.square;
-        previousFieldDriveButton = gamepad1.triangle;
         robot.beginMatch();
     }
 
@@ -64,11 +62,6 @@ public class CompetitionTeleOp extends OpMode {
         boolean scoopButton = gamepad1.square;
         boolean toggleScoop = scoopButton && !previousScoopButton;
         previousScoopButton = scoopButton;
-        boolean fieldDriveButton = gamepad1.triangle;
-        if (fieldDriveButton && !previousFieldDriveButton) {
-            robot.toggleFieldCentricDrive();
-        }
-        previousFieldDriveButton = fieldDriveButton;
         // 底盘接口的正方向依次为前、左、逆时针。
         robot.updateMatch(-gamepad1.left_stick_y, -gamepad1.left_stick_x, -gamepad1.right_stick_x,
                 toggleFrontLock, stopPreheatPressedEdge, shootPressedEdge,
