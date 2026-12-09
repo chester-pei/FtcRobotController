@@ -7,17 +7,20 @@ final class Turret {
     private enum UnwindPhase { NONE, RETURNING_TO_CENTER, REAIMING }
 
     enum AimState {
-        NOT_CONFIGURED("请校准双舵机炮台、机械角度和限位"),
-        FORWARD_LOCKED("炮台回正固定"),
-        INVALID_TARGET("定位或瞄准目标无效"),
-        OUT_OF_RANGE("目标角超出炮台机械范围"),
-        UNWINDING("炮台解缠回转或重新瞄准"),
-        TRACKING("炮台自动跟踪");
+        NOT_CONFIGURED("请校准双舵机炮台、机械角度和限位", true),
+        FORWARD_LOCKED("炮台回正固定", true),
+        INVALID_TARGET("定位或瞄准目标无效", false),
+        OUT_OF_RANGE("目标角超出炮台机械范围", true),
+        UNWINDING("炮台解缠回转或重新瞄准", true),
+        ALIGNING("炮台指令角尚未进入容差", false),
+        TRACKING("炮台指令角已进入容差", false);
 
         final String description;
+        final boolean cancelsShot;
 
-        AimState(String description) {
+        AimState(String description, boolean cancelsShot) {
             this.description = description;
+            this.cancelsShot = cancelsShot;
         }
 
         boolean isTracking() {
@@ -80,10 +83,12 @@ final class Turret {
             holdPosition(AimState.UNWINDING, now);
         } else {
             moveToward(targetDegrees, now);
-            if (unwindPhase == UnwindPhase.REAIMING && commandedDegrees == targetDegrees) {
+            if (Math.abs(commandedDegrees - targetDegrees) <= Config.TURRET_AIM_TOLERANCE_DEGREES) {
                 unwindPhase = UnwindPhase.NONE;
+                setAimState(AimState.TRACKING);
+            } else {
+                setAimState(unwindPhase == UnwindPhase.REAIMING ? AimState.UNWINDING : AimState.ALIGNING);
             }
-            setAimState(unwindPhase == UnwindPhase.NONE ? AimState.TRACKING : AimState.UNWINDING);
         }
     }
 
@@ -163,6 +168,7 @@ final class Turret {
                                   Config.TURRET_SECONDARY_LEFT_POSITION)
                 && Config.TURRET_RIGHT_DEGREES >= -180 && Config.TURRET_RIGHT_DEGREES < 0
                 && Config.TURRET_LEFT_DEGREES > 0 && Config.TURRET_LEFT_DEGREES <= 180
+                && Config.TURRET_AIM_TOLERANCE_DEGREES > 0 && Config.TURRET_AIM_TOLERANCE_DEGREES < 180
                 && Double.isFinite(Config.TURRET_DEGREES_PER_SECOND) && Config.TURRET_DEGREES_PER_SECOND > 0;
     }
 

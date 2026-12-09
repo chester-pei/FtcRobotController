@@ -42,6 +42,9 @@ final class Flywheel {
         if (!configured) {
             return status;
         }
+        if (targetRpm == 0 && ownsOutputs) {
+            return "飞轮尚未成功下发零功率";
+        }
         if (!(rpm > 0 && rpm <= Config.FLYWHEEL_MAX_RPM)) {
             return "飞轮目标转速须为正且不超过上限";
         }
@@ -71,6 +74,9 @@ final class Flywheel {
     void update() {
         if (!configured) {
             return;
+        }
+        if (targetRpm == 0 && ownsOutputs) {
+            stop();
         }
         boolean running = targetRpm > 0;
         if (running && !ownsOutputs) {

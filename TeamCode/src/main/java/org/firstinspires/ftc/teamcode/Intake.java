@@ -70,12 +70,6 @@ final class Intake {
         status = action;
     }
 
-    void stopForShot() {
-        if (!stop()) {
-            throw new IllegalStateException(status);
-        }
-    }
-
     boolean stop() {
         if (!ownsOutput || commandedPower == 0) {
             return true;

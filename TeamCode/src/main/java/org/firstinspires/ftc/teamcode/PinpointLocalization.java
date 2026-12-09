@@ -45,6 +45,7 @@ public final class PinpointLocalization {
     private final Startup startup;
     private Config.Opening opening;
     private Handoff pendingHandoff;
+    private Long handoffStartedNanos;
     private GoBildaPinpointDriver driver;
     private Pose2D pose;
     private boolean startPoseApplied;
@@ -112,6 +113,13 @@ public final class PinpointLocalization {
     }
 
     public void update() {
+        readPose();
+        if (driver != null && handoffStartedNanos != null && !startPoseApplied) {
+            updateHandoff();
+        }
+    }
+
+    private void readPose() {
         pose = null;
         if (driver == null) {
             return;
@@ -170,18 +178,26 @@ public final class PinpointLocalization {
             return;
         }
         if (startup == Startup.AUTO_HANDOFF) {
-            // INIT 的位姿用于预览，START 读取一帧新位姿并完成一次交接。
+            // INIT 的位姿用于预览。START 以后等待一帧可用于交接的位姿。
+            handoffStartedNanos = System.nanoTime();
             update();
-            if (pose == null || !pendingHandoff.isRecent() || !pendingHandoff.matches(pose)
-                    || !AUTO_HANDOFF.compareAndSet(pendingHandoff, null)) {
-                disable(pose == null ? "AUTO 交接失败 · " + status
-                        : "AUTO 交接失败：记录已失效或与结束位姿偏差过大");
-            } else {
-                startPoseApplied = true;
-                status = "READY · 延续 AUTO 场地基准";
-            }
         } else if (!startPoseApplied) {
             disable("开赛前未建立场地基准，请回起点重新初始化");
+        }
+    }
+
+    private void updateHandoff() {
+        if (!pendingHandoff.isRecent() || AUTO_HANDOFF.get() != pendingHandoff) {
+            disable("AUTO 交接失败：结束记录已失效");
+        } else if ((System.nanoTime() - handoffStartedNanos) / 1_000_000L >= Config.AUTO_HANDOFF_RETRY_MS) {
+            disable("AUTO 交接失败：等待有效位姿超时 · " + status);
+        } else if (pose == null) {
+            status = "等待 AUTO 交接有效位姿 · " + status;
+        } else if (!pendingHandoff.matches(pose) || !AUTO_HANDOFF.compareAndSet(pendingHandoff, null)) {
+            disable("AUTO 交接失败：结束记录已失效或位姿偏差过大");
+        } else {
+            startPoseApplied = true;
+            status = "READY · 延续 AUTO 场地基准";
         }
     }
 

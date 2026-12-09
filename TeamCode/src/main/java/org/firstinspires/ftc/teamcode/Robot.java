@@ -95,7 +95,12 @@ public final class Robot {
         // 底盘用手柄指令直接更新。炮台和发射共用随后读到的同一帧位姿。
         drive.drive(forward, left, counterclockwise);
         updateLocalization();
-        turret.updateMatch(toggleFrontLock, aimTarget.degrees);
+        try {
+            turret.updateMatch(toggleFrontLock, aimTarget.degrees);
+        } catch (RuntimeException failure) {
+            shot.handleOutputFailure(failure);
+            throw failure;
+        }
         shot.update(stopPreheatPressed, shootPressed, intakeHeld, plannedShotRpm, aimTarget, turret.aimState());
         if (toggleScoop) {
             scoop.toggle();
